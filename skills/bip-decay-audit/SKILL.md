@@ -107,13 +107,13 @@ Under `--full`, also collect: function LOC distribution, per-module test LOC rat
 
 ### Step 3.5: Comments that justify a workaround (`--full`)
 
-A comment that explains away odd code often hides a workaround or a bug (poteto, pstack). This step reads shared code only: the package, not `experiments/`, tests or scripts.
+A comment that explains away odd code often hides a workaround or a bug (poteto, pstack). This step reads shared code only: the package, not `experiments/`, tests or scripts. Experiment code is the record a result was computed from, and a package bug that a notebook reaches is found through the package.
 
 1. Pull each comment block and keep those matching `workaround|hack|for now|temporar|fallback|fall back|avoid|otherwise|instead of|ignore|suppress|silence|nan|clamp|clip|eps|guard|legacy|compat|TODO|FIXME|XXX|bug`.
-2. Split them over up to four `general-purpose` agents. Each reads every comment with its code and callers, and reports a finding only with a concrete case: this input or state gives this wrong or hidden result. Severity is high when the finding can change a reported number or corrupt data. A limit that the comment or docstring names is a decision, not a finding.
+2. Split them over up to four `general-purpose` agents. Each reads every comment with its code and callers, and reports a finding only with a concrete case: this input or state gives this wrong or hidden result. Each finding names a current caller or data producer that reaches the path; with none, it goes under "unreached" with the evidence (a deprecation note, no writer). Severity is high when the finding can change a reported number or corrupt data, and a high finding names the reported result the path feeds. A limit that the comment or docstring names is a decision, not a finding.
 3. Re-read each high-severity finding yourself before it goes in the report.
 
-Report comments read and findings by severity as a signal row, and the confirmed findings under Regressions. Send them to the repo's EPIC session, which rules on each and files the issues.
+Report comments read and findings by severity as a signal row, and the confirmed findings under Regressions. Send each finding to the EPIC session whose `Owner:` line covers its module, which rules on it and files the issue. With no such EPIC, send it to the repo's conductor, which files and parks it.
 
 ### Step 4: Write the report
 
