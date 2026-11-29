@@ -33,6 +33,7 @@ An argument (`/bip-lit <query>`, or `/bip-lit find <query>` with `find` dropped)
    If `bip get` shows `Paper notes:`, read that shared nexus file first and go to the PDF only for what it doesn't answer.
    The group's in-progress manuscripts are not in the library; each has a summary at `nexus/papers/ms-<owner>-<repo>.md`, kept by its ms session. Read it before the TeX.
    Whatever you learn from the paper goes into `nexus/papers/<id>.md` (create it if absent; format in `papers/README.md` there), not only into your project's notes; commit and push nexus.
+   Write a note on Opus, so that every note comes from one model. To hand the reading to an agent, start a `general-purpose` agent with `model: opus`, not `pdf-question-answerer`, which runs on Sonnet.
 3. **Before concluding it's absent**, run an exact-match check (`-a "LastName"` with one distinctive title word) rather than another keyword permutation.
    A `--doi` miss proves nothing: a DOI from ASTA or S2 often names a different version (preprint or journal) from the one the library stores.
    No truncation notice (`showing M`) means you saw every match for those tokens, not that the paper is absent.
