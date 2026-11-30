@@ -111,7 +111,7 @@ Ask GitHub which issues the PR will close:
 gh pr view <N> --json closingIssuesReferences --jq '.closingIssuesReferences[].number'
 ```
 
-Empty is a defect if the PR has an issue. The field is eventually consistent, so re-read before concluding a body edit did not take.
+Empty is a defect if the PR has an issue. A number the PR should not close is a defect too: prose such as "That PR closes #N" adds it, and the merge closes it. Reword the body until the list holds only the PR's issues. The field is eventually consistent, so re-read before concluding a body edit did not take.
 
 Keep the guard inside the merge command so the base cannot move between check and merge. Always pass `--body`: without it `gh` concatenates every commit body into the squash message, and GitHub closes any issue a closing keyword there names, negated or quoted or not.
 
