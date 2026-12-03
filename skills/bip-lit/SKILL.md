@@ -23,22 +23,23 @@ An argument (`/bip-lit <query>`, or `/bip-lit find <query>` with `find` dropped)
    On Linux, a listed PDF missing from disk is usually a fresh import that the rclone mount has not listed yet, and no cache setting lists it soon enough: copy it straight from the remote instead of waiting.
    A PDF replaced in Paperpile (a revised version) can still read as the old file through the mount. If `rclone lsl "<remote path>"` (below) shows a different size or time from `ls -l` on the mounted file, copy it from the remote the same way.
    `findmnt -no SOURCE,TARGET -T <pdf-root>` gives the remote and its mount point (on pax, `gdrive:` and `~/gdrive`). The remote path is the remote, then pdf-root below the mount point, then the `PDF:` field (on pax, `gdrive:Paperpile/<PDF:>`). Run `rclone copyto "<remote path>" "<scratchpad>/<file>"` and read that copy, which is the journal version.
-   If `rclone copyto` doesn't find it either, or the paper isn't in the library, read a legal open-access copy: `bip s2 lookup <id> --fields openAccessPdf` (the library key, or `DOI:`/`ARXIV:` for a paper not in it) gives its URL and status, and an arXiv preprint is at `https://arxiv.org/pdf/<id>`.
+   If `rclone copyto` doesn't find a library paper's PDF either, read a legal open-access copy: `bip s2 lookup <id> --fields openAccessPdf` (the library key, or `DOI:`/`ARXIV:`) gives its URL and status, and an arXiv preprint is at `https://arxiv.org/pdf/<id>`.
    Put each download in its own new directory (`mktemp -d -p <scratchpad>`), and never clear one: to redo a fetch, make a new directory. Never chain `cd X; rm`: when `cd` fails, `rm` runs in the current directory, usually a repo root.
    Note which version you read (published, author manuscript, preprint) and cite its sections rather than journal pages; this is for reading only, and Paperpile stays the library of record.
-   Fall back to the abstract only if neither exists, say the note is abstract-only, and give the user the DOI link to add the paper.
+   For a library paper with neither a PDF nor an open-access copy, fall back to the abstract, say the note is abstract-only, and give the user the DOI link to attach the PDF in Paperpile.
    - Text: pdf-navigator MCP — `search_pdf_text` to find the page, then `read_pdf_text`. Keeps column order and inline math, and is searchable; `pdftotext` interleaves two-column text, so a correct quote can fail to match.
      To check a quote and its page, search a phrase of five words or fewer from within one line of it: an exact search misses across a line-break hyphen ("se- quence").
    - Figures, panels, rendered equations, tables: built-in `Read` on the 1–3 pages that hold them. It renders pages as images, so never the whole paper.
    If `bip get` shows `Paper notes:`, read that shared nexus file first and go to the PDF only for what it doesn't answer.
    The group's in-progress manuscripts are not in the library; each has a summary at `nexus/papers/ms-<owner>-<repo>.md`, kept by its ms session. Read it before the TeX.
-   Whatever you learn from the paper goes into `nexus/papers/<id>.md` (create it if absent; format in `papers/README.md` there), not only into your project's notes; commit and push nexus.
+   Whatever you learn from a library paper goes into `nexus/papers/<id>.md` (create it if absent; format in `papers/README.md` there), not only into your project's notes; commit and push nexus.
    Write a note on Opus, so that every note comes from one model. To hand the reading to an agent, start a `general-purpose` agent with `model: opus`, not `pdf-question-answerer`, which runs on Sonnet.
 3. **Before concluding it's absent**, run an exact-match check (`-a "LastName"` with one distinctive title word) rather than another keyword permutation.
    A `--doi` miss proves nothing: a DOI from ASTA or S2 often names a different version (preprint or journal) from the one the library stores.
    No truncation notice (`showing M`) means you saw every match for those tokens, not that the paper is absent.
 4. **Not found, or the search needs to be wider → ASTA**, without asking: `bip asta search` or `mcp__asta__*`.
    Broaden by dropping terms and trying synonyms, then trace citations of a related paper (`bip asta citations <id>`).
+   A paper that is not in the library gets no nexus note and no reading agent: ask the user to add it, give its `https://doi.org/<doi>` link, and wait. Before then, an open-access copy (step 2) may answer a one-off question the user asks, labeled as not from the library.
 
 ### Writing queries
 
