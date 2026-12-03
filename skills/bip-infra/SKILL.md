@@ -60,6 +60,10 @@ While a host is down, recheck it on a schedule (`/loop`, a few hours apart). Sto
 When asked where else work could run, use read-only queries and dry-run submission only.
 For SLURM: `sinfo`, `scontrol show partition`, `sacctmgr show qos`, `sshare`, `sacct` history, and `sbatch --test-only`, which is accepted and returns a start estimate without queueing anything.
 
+## Writing to site admins
+
+Infra drafts a ticket or email to the site's admins, and the user sends it. It says in a few sentences what is wrong, since when, on which hosts, and the ask, and that agents did the measuring. Attach a script the admins can run and our output from it. Keep the script to a few plain lines the reader can check at a glance, such as a loop over the command and a grep of the counter the claim rests on; a parser can't be checked that way.
+
 ## Stable facts and live status
 
 - **Stable facts go in the site doc:** which hosts exist, who owns them, whose capacity is borrowed, what is shared with other groups, how to reach each, and the queue or partition rules.
