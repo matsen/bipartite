@@ -16,7 +16,7 @@ The session owns `talks/` and the talk branch: decks, figures and their scripts,
 There is one talk branch and PR at a time, holding every talk since the last landing; it stays draft until the user asks to land it, and its body is the session's to keep current. Landing steps are in the repo's `talks/AGENTS.md`; land through `/bip-pr-land`, whose Step 5.5 waits for a build or test check to succeed at the head after the PR leaves draft. The user's word to land, `--admin` included, waives review, not CI.
 The project's EPIC session rules on numbers and files issues (it runs `/bip-issue-check`); send it a draft path, not a filed issue.
 Send the ms session each point from a talk that shows the paper is wrong; the EPIC session forwards draft issues to it.
-Unlike `/bip-ms`, this session runs the computations behind its responses, itself or through a helper, under the compute rules in `~/.claude/CLAUDE.md` and any gate its conductor relays.
+Unlike `/bip-ms`, this session runs short readouts behind its responses, itself or through its figure helper: a plot or table from data already in hand. Anything larger goes to a worker: a multi-step analysis, a port, or work that ends in a PR. Ask the EPIC session for the issue and the conductor for a slot, as in cycle step 5. Never start a `claude --bg` helper for it. Runs follow the compute rules in `~/.claude/CLAUDE.md` and any gate the conductor relays.
 Questions for the user go as `~/.claude/CLAUDE.md` says ("Asking the user").
 
 ## Conventions
