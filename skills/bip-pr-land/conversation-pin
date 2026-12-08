@@ -6,8 +6,9 @@
 set -euo pipefail
 [[ ${1:-} =~ ^[0-9]+$ ]] || { echo "conversation-pin: usage: conversation-pin <PR number>" >&2; exit 1; }
 n=$1
-# Every item with its edit or submit time, so a draft review submitted late counts too.
-digest() { gh api --paginate "repos/{owner}/{repo}/$1" -q '.[] | "\(.id) \(.updated_at // .submitted_at)"' | sort | sha1sum | cut -c1-12; }
+# Every item with its times, state and text: a draft review submitted late, a dismissed
+# review and an edited review (which has no updated_at) all change the line.
+digest() { gh api --paginate "repos/{owner}/{repo}/$1" -q '.[] | [.id, .updated_at, .submitted_at, .state, .body] | tojson' | sort | sha1sum | cut -c1-12; }
 # Assigned first: set -e ignores a failed substitution inside echo's arguments.
 c=$(digest "issues/$n/comments")
 r=$(digest "pulls/$n/reviews")
