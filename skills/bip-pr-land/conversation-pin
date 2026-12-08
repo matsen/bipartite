@@ -4,6 +4,7 @@
 # line printed when the agent read the conversation.
 # On an API error it prints nothing and exits 1, so the guard's test fails.
 set -euo pipefail
+[[ ${1:-} =~ ^[0-9]+$ ]] || { echo "conversation-pin: usage: conversation-pin <PR number>" >&2; exit 1; }
 n=$1
 newest() { gh api --paginate "repos/{owner}/{repo}/$1" -q '.[].id' | tail -1; }
 c=$(newest "issues/$n/comments")

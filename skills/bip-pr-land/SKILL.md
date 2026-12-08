@@ -120,7 +120,8 @@ Keep the guard inside the merge command so the base cannot move between check an
 <this skill's base directory>/conversation-pin <N>
 ```
 
-Paste the line it prints into the guard as a literal: each Bash call is a fresh shell, so a variable would be empty there and the test would pass. If the test fails, something was posted after your read: read it, then take the pin again.
+Paste the line it prints into the guard as a literal: each Bash call is a fresh shell, so a variable would be empty there and the test would pass. If the test fails, something was posted after your read: read it, then take the pin again. An edit to an older comment does not change the pin.
+
 Always pass `--body`: without it `gh` concatenates every commit body into the squash message, and GitHub closes any issue a closing keyword there names, negated or quoted or not.
 
 ```bash
