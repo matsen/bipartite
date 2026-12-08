@@ -23,11 +23,11 @@ If `bip spawn` made the working tree as a linked worktree (`layout: { mode: work
 This skill moves `HEAD` (Steps 7 and 8) and preserves the state files of its directory (Step 7a). Never run it in a clone another live session works in. To land a PR checked out in another session's clone, don't run this skill: run Step 6's guard, with its conversation pin, from any checkout of the PR's repo, against the PR head, so nothing moves:
 
 ```bash
-test "$(<this skill's base directory>/conversation-pin <N>)" = "<the pin, pasted>" \
-  && git fetch -q origin "+pull/<N>/head:refs/pr/<N>" <base> \
+git fetch -q origin "+pull/<N>/head:refs/pr/<N>" <base> \
   && sha=$(git rev-parse refs/pr/<N>) \
   && test "$sha" = "$(gh pr view <N> --json headRefOid -q .headRefOid)" \
   && git merge-base --is-ancestor origin/<base> "$sha" \
+  && test "$(<this skill's base directory>/conversation-pin <N>)" = "<the pin, pasted>" \
   && gh pr merge <N> --squash --match-head-commit "$sha" --body "closes #<issue>"
 ```
 
@@ -114,21 +114,21 @@ gh pr view <N> --json closingIssuesReferences --jq '.closingIssuesReferences[].n
 
 Empty is a defect if the PR has an issue. A number the PR should not close is a defect too: prose such as "That PR closes #N" adds it, and the merge closes it. Reword the body until the list holds only the PR's issues. The field is eventually consistent, so re-read before concluding a body edit did not take.
 
-Keep the guard inside the merge command so the base cannot move between check and merge. Pin the conversation too, so a ruling posted after you read the comments stops the merge. Post any comment of your own first (such as a land-behind note). Then read every comment and review, and print the pin:
+Keep the guard inside the merge command so the base cannot move between check and merge. Pin the conversation too, so a comment or review posted, edited or submitted after you read the comments stops the merge. Post any comment of your own first (such as a land-behind note). Then read every comment and review, and print the pin:
 
 ```bash
 <this skill's base directory>/conversation-pin <N>
 ```
 
-Paste the line it prints into the guard as a literal: each Bash call is a fresh shell, so a variable would be empty there and the test would pass. If the test fails, something was posted after your read: read it, then take the pin again. An edit to an older comment does not change the pin.
+Paste the line it prints into the guard as a literal: each Bash call is a fresh shell, so a variable would be empty there and the test would pass. If the test fails, something was posted after your read: read it, then take the pin again.
 
 Always pass `--body`: without it `gh` concatenates every commit body into the squash message, and GitHub closes any issue a closing keyword there names, negated or quoted or not.
 
 ```bash
-test "$(<this skill's base directory>/conversation-pin <N>)" = "<the pin, pasted>" \
-  && test "$(git rev-parse HEAD)" = "$(gh pr view <N> --json headRefOid -q .headRefOid)" \
+test "$(git rev-parse HEAD)" = "$(gh pr view <N> --json headRefOid -q .headRefOid)" \
   && git fetch -q origin <base> \
   && git merge-base --is-ancestor origin/<base> HEAD \
+  && test "$(<this skill's base directory>/conversation-pin <N>)" = "<the pin, pasted>" \
   && gh pr merge --squash --match-head-commit "$(git rev-parse HEAD)" --body "closes #<issue>"   # or --body "" if it closes nothing
 ```
 

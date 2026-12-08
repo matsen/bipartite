@@ -1,13 +1,15 @@
 #!/bin/bash
-# Print the newest comment, review and inline review comment ids of PR <N> in the
-# current checkout's repo, as one line. /bip-pr-land's guard compares it with the
-# line printed when the agent read the conversation.
-# On an API error it prints nothing and exits 1, so the guard's test fails.
+# Print one line that changes whenever a comment, review or inline review comment
+# on PR <N> (in the current checkout's repo) is posted, submitted, edited or deleted.
+# /bip-pr-land's guard compares it with the line printed when the agent read the
+# conversation. On an API error it prints nothing and exits 1, so the guard's test fails.
 set -euo pipefail
 [[ ${1:-} =~ ^[0-9]+$ ]] || { echo "conversation-pin: usage: conversation-pin <PR number>" >&2; exit 1; }
 n=$1
-newest() { gh api --paginate "repos/{owner}/{repo}/$1" -q '.[].id' | tail -1; }
-c=$(newest "issues/$n/comments")
-r=$(newest "pulls/$n/reviews")
-i=$(newest "pulls/$n/comments")
+# Every item with its edit or submit time, so a draft review submitted late counts too.
+digest() { gh api --paginate "repos/{owner}/{repo}/$1" -q '.[] | "\(.id) \(.updated_at // .submitted_at)"' | sort | sha1sum | cut -c1-12; }
+# Assigned first: set -e ignores a failed substitution inside echo's arguments.
+c=$(digest "issues/$n/comments")
+r=$(digest "pulls/$n/reviews")
+i=$(digest "pulls/$n/comments")
 echo "comments:$c reviews:$r inline:$i"
