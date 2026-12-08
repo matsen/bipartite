@@ -20,10 +20,10 @@ If `bip spawn` made the working tree as a linked worktree (`layout: { mode: work
 
 ## Where to stand
 
-This skill moves `HEAD` (Steps 7 and 8) and preserves the state files of its directory (Step 7a). Never run it in a clone another live session works in. To land a PR checked out in another session's clone, don't run this skill: run Step 6's guard, with its conversation pin, from any checkout, against the PR head, so nothing moves:
+This skill moves `HEAD` (Steps 7 and 8) and preserves the state files of its directory (Step 7a). Never run it in a clone another live session works in. To land a PR checked out in another session's clone, don't run this skill: run Step 6's guard, with its conversation pin, from any checkout of the PR's repo, against the PR head, so nothing moves:
 
 ```bash
-test "$(conv)" = "$pin" \
+test "$(<this skill's base directory>/conversation-pin <N>)" = "<the pin, pasted>" \
   && git fetch -q origin "+pull/<N>/head:refs/pr/<N>" <base> \
   && sha=$(git rev-parse refs/pr/<N>) \
   && test "$sha" = "$(gh pr view <N> --json headRefOid -q .headRefOid)" \
@@ -31,7 +31,7 @@ test "$(conv)" = "$pin" \
   && gh pr merge <N> --squash --match-head-commit "$sha" --body "closes #<issue>"
 ```
 
-If the ancestor test fails, by default rebase `refs/pr/<N>` onto `origin/<base>` in a scratch worktree, `git push --force-with-lease origin HEAD:<headRefName>`, run the repo's gate on the rebased head (CI per Step 5.5; with no CI, the local gate its CLAUDE.md names), and re-run the guard. You may land behind (merge a stale head without the rebase, running the guard without its ancestor line) only when the PR is truly disjoint from what landed since: the missed commits cannot affect it. Sharing no file is not enough; a missed change to code the PR imports, calls or reads disqualifies it. CI must still be green at the head (Step 5.5). Say why it is disjoint in a PR comment.
+If the ancestor test fails, by default rebase `refs/pr/<N>` onto `origin/<base>` in a scratch worktree, `git push --force-with-lease origin HEAD:<headRefName>`, run the repo's gate on the rebased head (CI per Step 5.5; with no CI, the local gate its CLAUDE.md names), and re-run the guard. You may land behind (merge a stale head without the rebase, running the guard without its ancestor line) only when the PR is truly disjoint from what landed since: the missed commits cannot affect it. Sharing no file is not enough; a missed change to code the PR imports, calls or reads disqualifies it. CI must still be green at the head (Step 5.5). Say why it is disjoint in a PR comment, posted before you take the pin.
 
 Do this only for a worker that has ended (`stop_reason: awaiting-human-merge`, session idle). A live worker holding a landing delegation lands its own PR. If the clone is a fleet slot, reclaim it through `/bip-conductor`, which runs the issue-lead's terminal ceremony before preserving (Step 7a here would delete the status file the ceremony keys on).
 
@@ -114,18 +114,17 @@ gh pr view <N> --json closingIssuesReferences --jq '.closingIssuesReferences[].n
 
 Empty is a defect if the PR has an issue. A number the PR should not close is a defect too: prose such as "That PR closes #N" adds it, and the merge closes it. Reword the body until the list holds only the PR's issues. The field is eventually consistent, so re-read before concluding a body edit did not take.
 
-Keep the guard inside the merge command so the base cannot move between check and merge. Pin the conversation too, so a ruling posted after you read the comments stops the merge. Post any comment of your own first (such as a land-behind note). Then read every comment and review, and record the newest of each:
+Keep the guard inside the merge command so the base cannot move between check and merge. Pin the conversation too, so a ruling posted after you read the comments stops the merge. Post any comment of your own first (such as a land-behind note). Then read every comment and review, and print the pin:
 
 ```bash
-conv() { gh api --paginate "repos/{owner}/{repo}/issues/<N>/comments" -q '.[].id' | tail -1; gh api --paginate "repos/{owner}/{repo}/pulls/<N>/reviews" -q '.[].id' | tail -1; }
-pin=$(conv)
+<this skill's base directory>/conversation-pin <N>
 ```
 
-If the guard's `conv` test fails, something was posted after your read: read it, then take the pin again.
+Paste the line it prints into the guard as a literal: each Bash call is a fresh shell, so a variable would be empty there and the test would pass. If the test fails, something was posted after your read: read it, then take the pin again.
 Always pass `--body`: without it `gh` concatenates every commit body into the squash message, and GitHub closes any issue a closing keyword there names, negated or quoted or not.
 
 ```bash
-test "$(conv)" = "$pin" \
+test "$(<this skill's base directory>/conversation-pin <N>)" = "<the pin, pasted>" \
   && test "$(git rev-parse HEAD)" = "$(gh pr view <N> --json headRefOid -q .headRefOid)" \
   && git fetch -q origin <base> \
   && git merge-base --is-ancestor origin/<base> HEAD \
