@@ -5,7 +5,7 @@
 # 100k tokens of growth so the agent decides whether to cycle now.
 set -u
 input=$(cat)
-[ -n "${TMUX:-}" ] || [ -n "${CLAUDE_JOB_DIR:-}" ] || exit 0  # /bip-cycle needs a tmux pane or a bg job
+[ -n "${TMUX:-}" ] || { [ -n "${CLAUDE_JOB_DIR:-}" ] && command -v tmux >/dev/null; } || exit 0  # /bip-cycle needs a tmux pane or a bg job (self-cycle's test)
 [ "$(jq -r '.stop_hook_active // false' <<<"$input")" = true ] && exit 0
 transcript=$(jq -r '.transcript_path // empty' <<<"$input")
 session=$(jq -r '.session_id // empty' <<<"$input")
