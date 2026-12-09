@@ -37,4 +37,5 @@ An idle recipient needs a turn to start. `agy-msg` types the fixed string `check
 ## Limits
 
 - A user-said check for agy must skip the turn `check inbox`: it is typed, so agy records it as user input.
-- A hook that crashes between claiming and deleting a message leaves a `*.msg.claimed.<pid>` file, which is never delivered.
+- A hook that crashes between claiming and deleting a message leaves a `*.msg.claimed.<pid>` file, which is never delivered. A queued file that is not a JSON string is renamed to `*.msg.bad` and not delivered.
+- Subagents run in the session's process and inherit `BIP_AGY_NAME`. The hook delivers only in the session's own conversation, where the payload's `conversationId` equals its `rootConversationId`.

@@ -10,23 +10,55 @@
 # mid-turn. An idle one is woken by typing the fixed string "check inbox", which
 # carries no peer text: keystrokes in a pane read as the user's own turn.
 set -u
+
+# Type only into a pane whose foreground program is agy (the same check as
+# reset-session), and only when it is idle: agy's footer, the last line that is
+# not blank, reads "? for shortcuts" then, and "esc to cancel" during a turn.
+# The footer is read alone, since the same text may be on screen in a turn.
+idle() {
+	local root fg
+	root=$(tmux display-message -p -t "$pane" '#{pane_pid}' 2>/dev/null) || return 1
+	fg=$(ps -o tpgid= -p "$root" 2>/dev/null | tr -d ' ')
+	[ -n "$fg" ] && pgrep -g "$fg" -x agy >/dev/null &&
+		tmux capture-pane -p -t "$pane" | grep -v '^[[:space:]]*$' | tail -n 1 | grep -qF '? for shortcuts'
+}
+wake() {
+	tmux send-keys -t "$pane" -l "check inbox"
+	sleep 0.5
+	tmux send-keys -t "$pane" Enter
+}
+unread() { compgen -G "$box/*.msg" >/dev/null; }
+
+# agy-msg --wait <pane> <box>: the waiter started below for a busy recipient.
+if [ "${1:-}" = --wait ]; then
+	pane=$2 box=$3
+	for _ in $(seq 900); do
+		unread || exit 0
+		if idle; then wake; exit 0; fi
+		sleep 2
+	done
+	exit 0
+fi
+
 to=${1:?usage: agy-msg <to> <text...>}
 shift
 [ $# -gt 0 ] || { echo "usage: agy-msg <to> <text...>" >&2; exit 2; }
 from=${BIP_AGY_NAME:?agy-msg: set BIP_AGY_NAME to the name of this session}
+# Keep this default in step with agy-inbox-hook.
 inbox_root=${BIP_AGY_INBOX:-${XDG_STATE_HOME:-$HOME/.local/state}/bip/agy-inbox}
 box="$inbox_root/$to"
 mkdir -p "$box"
 msg="Message from agy session $from (reply with \`agy-msg $from <text>\` if it asks for one): $*"
 f="$box/$(date +%s%N).$$"
-jq -n --arg m "$msg" '$m' >"$f.tmp" && mv "$f.tmp" "$f.msg"
+jq -n --arg m "$msg" '$m' >"$f.tmp" && mv "$f.tmp" "$f.msg" ||
+	{ echo "agy-msg: could not queue the message in $box" >&2; exit 1; }
 
 # Find the recipient's pane from the environment of the agy process named <to>.
 panes=()
 for pid in $(pgrep -x agy); do
-	env=$(tr '\0' '\n' 2>/dev/null <"/proc/$pid/environ") || continue
-	grep -qxF "BIP_AGY_NAME=$to" <<<"$env" || continue
-	p=$(sed -n 's/^TMUX_PANE=//p' <<<"$env")
+	proc_env=$(tr '\0' '\n' 2>/dev/null <"/proc/$pid/environ") || continue
+	grep -qxF "BIP_AGY_NAME=$to" <<<"$proc_env" || continue
+	p=$(sed -n 's/^TMUX_PANE=//p' <<<"$proc_env")
 	[ -n "$p" ] && panes+=("$p")
 done
 if [ ${#panes[@]} = 0 ]; then
@@ -39,20 +71,6 @@ if [ ${#panes[@]} -gt 1 ]; then
 fi
 pane=${panes[0]}
 
-# Type only into a pane whose foreground program is agy, and only when it is idle.
-idle() {
-	local root fg
-	root=$(tmux display-message -p -t "$pane" '#{pane_pid}' 2>/dev/null) || return 1
-	fg=$(ps -o tpgid= -p "$root" 2>/dev/null | tr -d ' ')
-	[ -n "$fg" ] && pgrep -g "$fg" -x agy >/dev/null &&
-		tmux capture-pane -p -t "$pane" | grep -qF '? for shortcuts'
-}
-wake() {
-	tmux send-keys -t "$pane" -l "check inbox"
-	sleep 0.5
-	tmux send-keys -t "$pane" Enter
-}
-unread() { compgen -G "$box/*.msg" >/dev/null; }
 if idle; then
 	wake
 	echo "agy-msg: delivered to $to ($pane)"
@@ -60,12 +78,7 @@ if idle; then
 fi
 # Busy: its hook may already have run for its last model call, so wait until it
 # is idle and wake it only if the message is still unread. Give up after 30 min.
-(
-	for _ in $(seq 900); do
-		unread || exit 0
-		if idle; then wake; exit 0; fi
-		sleep 2
-	done
-) </dev/null >/dev/null 2>&1 &
-disown
+# The waiter runs under the tmux server: agy kills what its commands leave
+# running, setsid or not.
+tmux run-shell -b "$(printf '%q ' "$(readlink -f "$0")" --wait "$pane" "$box")"
 echo "agy-msg: queued for $to ($pane); it reads it at its next model call"
