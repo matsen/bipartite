@@ -1,0 +1,24 @@
+#!/bin/bash
+# agy-inbox-hook: an agy PreInvocation hook that delivers this session's queued
+# agy-msg messages as system messages (#598). It claims each file by rename
+# before reading it, so two hooks never deliver one message twice.
+set -u
+cat >/dev/null
+name=${BIP_AGY_NAME:-}
+inbox_root=${BIP_AGY_INBOX:-${XDG_STATE_HOME:-$HOME/.local/state}/bip/agy-inbox}
+box="$inbox_root/$name"
+if [ -z "$name" ] || [ ! -d "$box" ]; then
+	echo '{}'
+	exit 0
+fi
+claimed=()
+for f in "$box"/*.msg; do
+	[ -e "$f" ] || continue
+	mv "$f" "$f.claimed.$$" 2>/dev/null && claimed+=("$f.claimed.$$")
+done
+if [ ${#claimed[@]} = 0 ]; then
+	echo '{}'
+	exit 0
+fi
+cat "${claimed[@]}" | jq -s '{injectSteps: map({systemMessage: {systemMessage: .}})}'
+rm -f "${claimed[@]}"

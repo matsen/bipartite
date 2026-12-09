@@ -1,0 +1,71 @@
+#!/bin/bash
+# agy-msg: send a message to another agy session, without forking it or typing
+# the message as the user's turn (#598).
+#
+# Usage:  agy-msg <to> <text...>
+#
+# Each agy session is started with BIP_AGY_NAME=<name>. The message is queued
+# in <to>'s inbox; agy-inbox-hook, a PreInvocation hook, delivers it as a system
+# message before <to>'s next model call. A busy recipient therefore gets it
+# mid-turn. An idle one is woken by typing the fixed string "check inbox", which
+# carries no peer text: keystrokes in a pane read as the user's own turn.
+set -u
+to=${1:?usage: agy-msg <to> <text...>}
+shift
+[ $# -gt 0 ] || { echo "usage: agy-msg <to> <text...>" >&2; exit 2; }
+from=${BIP_AGY_NAME:?agy-msg: set BIP_AGY_NAME to the name of this session}
+inbox_root=${BIP_AGY_INBOX:-${XDG_STATE_HOME:-$HOME/.local/state}/bip/agy-inbox}
+box="$inbox_root/$to"
+mkdir -p "$box"
+msg="Message from agy session $from (reply with \`agy-msg $from <text>\` if it asks for one): $*"
+f="$box/$(date +%s%N).$$"
+jq -n --arg m "$msg" '$m' >"$f.tmp" && mv "$f.tmp" "$f.msg"
+
+# Find the recipient's pane from the environment of the agy process named <to>.
+panes=()
+for pid in $(pgrep -x agy); do
+	env=$(tr '\0' '\n' 2>/dev/null <"/proc/$pid/environ") || continue
+	grep -qxF "BIP_AGY_NAME=$to" <<<"$env" || continue
+	p=$(sed -n 's/^TMUX_PANE=//p' <<<"$env")
+	[ -n "$p" ] && panes+=("$p")
+done
+if [ ${#panes[@]} = 0 ]; then
+	echo "agy-msg: queued for $to; no running agy session has that name, so it is read at $to's next model call"
+	exit 0
+fi
+if [ ${#panes[@]} -gt 1 ]; then
+	echo "agy-msg: queued for $to, but ${#panes[@]} agy sessions have that name (${panes[*]}); none woken" >&2
+	exit 1
+fi
+pane=${panes[0]}
+
+# Type only into a pane whose foreground program is agy, and only when it is idle.
+idle() {
+	local root fg
+	root=$(tmux display-message -p -t "$pane" '#{pane_pid}' 2>/dev/null) || return 1
+	fg=$(ps -o tpgid= -p "$root" 2>/dev/null | tr -d ' ')
+	[ -n "$fg" ] && pgrep -g "$fg" -x agy >/dev/null &&
+		tmux capture-pane -p -t "$pane" | grep -qF '? for shortcuts'
+}
+wake() {
+	tmux send-keys -t "$pane" -l "check inbox"
+	sleep 0.5
+	tmux send-keys -t "$pane" Enter
+}
+unread() { compgen -G "$box/*.msg" >/dev/null; }
+if idle; then
+	wake
+	echo "agy-msg: delivered to $to ($pane)"
+	exit 0
+fi
+# Busy: its hook may already have run for its last model call, so wait until it
+# is idle and wake it only if the message is still unread. Give up after 30 min.
+(
+	for _ in $(seq 900); do
+		unread || exit 0
+		if idle; then wake; exit 0; fi
+		sleep 2
+	done
+) </dev/null >/dev/null 2>&1 &
+disown
+echo "agy-msg: queued for $to ($pane); it reads it at its next model call"
