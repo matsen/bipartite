@@ -1,16 +1,18 @@
 # agy messaging
 
-`skills/lib/agy-msg` sends a message from one agy session to another. Use it, not agy's `send_message` tool, between sessions that were started separately. `send_message` to a live session forks that session's conversation: the sender's process loads it from disk and runs the reply turn itself, and the recipient's own process never sees it (#598).
+`skills/lib/agy-msg` sends a message to an agy session, from an agy session or a Claude Code session, and from an agy session to a Claude Code session. Claude-to-Claude messages keep using Claude Code's own `SendMessage`.
+
+Use it, not agy's `send_message` tool, between agy sessions that were started separately. `send_message` to a live session forks that session's conversation: the sender's process loads it from disk and runs the reply turn itself, and the recipient's own process never sees it (#598).
 
 ## Setup
 
-1. Start each agy session with a name that is unique on the host:
+1. Start each agy session with a name that is unique on the host. A Claude session's name is the one `ListAgents` shows, from `~/.claude/sessions/<pid>.json`.
 
     ```sh
     BIP_AGY_NAME=pear agy
     ```
 
-2. Add the inbox hook to `~/.gemini/config/hooks.json` once per host. It does nothing in a session without `BIP_AGY_NAME`.
+2. Add the inbox hook to `~/.gemini/config/hooks.json` once per host. It does nothing in an agy session without `BIP_AGY_NAME`.
 
     ```json
     {
@@ -22,20 +24,24 @@
     }
     ```
 
+3. For agy-to-Claude messages, add the same hook to `~/.claude/settings.json` as a `UserPromptSubmit` hook and as a `PostToolUse` hook with matcher `""`. It exits at once when no message is queued for anyone.
+
 ## Sending
 
 ```sh
-agy-msg <to> <text...>
+agy-msg [@]<to> <text...>
 ```
 
-The message is queued as a file in `~/.local/state/bip/agy-inbox/<to>/` (set `BIP_AGY_INBOX` to move it). The hook runs before each of the recipient's model calls. It delivers each queued message as a system message, which agy marks as not sent by the user. A busy recipient therefore reads it at its next model call.
+The sender is `BIP_AGY_NAME`, or else the Claude session whose `CLAUDE_CODE_MESSAGING_SOCKET` the command inherited. The message is queued as a file in `~/.local/state/bip/agy-inbox/<to>/` (set `BIP_AGY_INBOX` to move it). It reads "Message from @<from> (reply with `<path to agy-msg> @<from> <text>` if it asks for one): <text>".
 
-An idle recipient needs a turn to start. `agy-msg` types the fixed string `check inbox` into its tmux pane, and never the message itself: text typed into a pane reads as the user's own turn. It types only when agy is the pane's foreground program and the footer shows `? for shortcuts`. If the recipient is busy, a background waiter types `check inbox` when it goes idle, but only if the message is still unread. The waiter gives up after 30 minutes.
+The hook delivers each queued message as context. An agy session gets it as a system message before its next model call, which agy marks as not sent by the user. A Claude session gets it as `additionalContext` after its next tool call, or with its next prompt. A busy recipient therefore reads it mid-turn.
 
-`agy-msg` finds the recipient's pane by reading `BIP_AGY_NAME` and `TMUX_PANE` from the environment of each running `agy` process. If no process has the name, the message waits in the inbox. If two processes have the name, `agy-msg` wakes neither and exits 1.
+An idle recipient needs a turn to start. `agy-msg` types the fixed string `check inbox` into its tmux pane, and never the message itself: text typed into a pane reads as the user's own turn. It types only when the recipient is the pane's foreground program and is idle. For agy, idle means the footer shows `? for shortcuts`. For Claude, it means the registry status is `idle` and no permission prompt is on screen. If the recipient is busy, a waiter started with `tmux run-shell -b` types `check inbox` when it goes idle, but only if the message is still unread. The waiter gives up after 30 minutes.
+
+`agy-msg` finds an agy recipient by reading `BIP_AGY_NAME` and `TMUX_PANE` from the environment of each running `agy` process. It finds a Claude recipient by name in `~/.claude/sessions`. If no session has the name, the message waits in the inbox. If two sessions have the name, `agy-msg` wakes neither and exits 1.
 
 ## Limits
 
-- A user-said check for agy must skip the turn `check inbox`: it is typed, so agy records it as user input.
+- A user-said check must skip the turn `check inbox`: it is typed, so it is recorded as user input.
 - A hook that crashes between claiming and deleting a message leaves a `*.msg.claimed.<pid>` file, which is never delivered. A queued file that is not a JSON string is renamed to `*.msg.bad` and not delivered.
-- Subagents run in the session's process and inherit `BIP_AGY_NAME`. The hook delivers only in the session's own conversation, where the payload's `conversationId` equals its `rootConversationId`.
+- Subagents run in the session's process and inherit its name. The agy hook delivers only where the payload's `conversationId` equals its `rootConversationId`, and the Claude hook only when its input has no `agent_id`.

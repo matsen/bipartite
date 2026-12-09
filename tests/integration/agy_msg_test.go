@@ -13,20 +13,27 @@ import (
 const rootPayload = `{"conversationId":"c1","rootConversationId":"c1"}`
 
 // runAgyLib runs skills/lib/<script> with args and stdin, BIP_AGY_INBOX set to
-// inbox and BIP_AGY_NAME set to name (unset when name is empty), and returns
-// stdout.
+// inbox, BIP_CLAUDE_SESSIONS set to inbox/sessions, BIP_AGY_NAME set to name
+// (unset when name is empty) and any extra environment, and returns stdout.
 func runAgyLib(t *testing.T, script, inbox, name, stdin string, args ...string) string {
 	t.Helper()
+	return runAgyLibEnv(t, script, inbox, name, stdin, nil, args...)
+}
+
+// runAgyLibEnv is runAgyLib with extra environment entries.
+func runAgyLibEnv(t *testing.T, script, inbox, name, stdin string, extra []string, args ...string) string {
+	t.Helper()
 	cmd := exec.Command(filepath.Join(moduleRoot(t), "skills", "lib", script), args...)
-	env := []string{"BIP_AGY_INBOX=" + inbox}
+	env := []string{"BIP_AGY_INBOX=" + inbox, "BIP_CLAUDE_SESSIONS=" + filepath.Join(inbox, "sessions")}
 	for _, kv := range os.Environ() {
-		if !strings.HasPrefix(kv, "BIP_AGY_") {
+		if !strings.HasPrefix(kv, "BIP_AGY_") && !strings.HasPrefix(kv, "BIP_CLAUDE_") && !strings.HasPrefix(kv, "CLAUDE_CODE_MESSAGING_") {
 			env = append(env, kv)
 		}
 	}
 	if name != "" {
 		env = append(env, "BIP_AGY_NAME="+name)
 	}
+	env = append(env, extra...)
 	cmd.Env = env
 	cmd.Stdin = strings.NewReader(stdin)
 	out, err := cmd.Output()
@@ -80,7 +87,7 @@ func TestAgyMsgDeliversThroughHook(t *testing.T) {
 	}
 
 	send(t, inbox, "pear", to, "first", "message")
-	send(t, inbox, "pear", to, `it's "second"`)
+	send(t, inbox, "pear", "@"+to, `it's "second"`)
 
 	// Another session's hook must not take them.
 	if out := drain(t, inbox, "someone-else"); out != "{}" {
@@ -95,7 +102,7 @@ func TestAgyMsgDeliversThroughHook(t *testing.T) {
 		t.Fatalf("got %d messages, want 2: %q", len(msgs), msgs)
 	}
 	for i, want := range []string{"first message", `it's "second"`} {
-		if !strings.HasPrefix(msgs[i], "Message from agy session pear ") || !strings.HasSuffix(msgs[i], ": "+want) {
+		if !strings.HasPrefix(msgs[i], "Message from @pear ") || !strings.HasSuffix(msgs[i], ": "+want) {
 			t.Errorf("message %d = %q, want sender pear and text %q", i, msgs[i], want)
 		}
 	}
@@ -141,5 +148,49 @@ func TestAgyInboxHookSetsAsideBadFile(t *testing.T) {
 	}
 	if _, err := os.Stat(bad + ".bad"); err != nil {
 		t.Fatalf("bad file not set aside: %v", err)
+	}
+}
+
+// writeSession writes a fake ~/.claude/sessions entry under inbox/sessions.
+func writeSession(t *testing.T, inbox, pid, sid, name string) {
+	t.Helper()
+	dir := filepath.Join(inbox, "sessions")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	entry := `{"pid":` + pid + `,"sessionId":"` + sid + `","name":"` + name + `"}`
+	if err := os.WriteFile(filepath.Join(dir, pid+".json"), []byte(entry), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestAgyInboxHookClaude checks the Claude side: the hook finds its session's
+// name from session_id, skips subagents, and returns additionalContext for the
+// event it was called for; a Claude sender is named from its messaging socket.
+func TestAgyInboxHookClaude(t *testing.T) {
+	inbox := t.TempDir()
+	writeSession(t, inbox, "4242", "s-fig", "fig")
+	writeSession(t, inbox, "4343", "s-plum", "plum")
+	runAgyLibEnv(t, "agy-msg", inbox, "", "", []string{"CLAUDE_CODE_MESSAGING_SOCKET=/run/x/4242.sock"}, "plum", "hello from fig")
+
+	sub := `{"hook_event_name":"PostToolUse","session_id":"s-plum","agent_id":"a1"}`
+	if out := runAgyLib(t, "agy-inbox-hook", inbox, "", sub); out != "{}" {
+		t.Fatalf("subagent hook: got %q, want {}", out)
+	}
+
+	out := runAgyLib(t, "agy-inbox-hook", inbox, "", `{"hook_event_name":"PostToolUse","session_id":"s-plum"}`)
+	var res struct {
+		HookSpecificOutput struct {
+			HookEventName     string `json:"hookEventName"`
+			AdditionalContext string `json:"additionalContext"`
+		} `json:"hookSpecificOutput"`
+	}
+	if err := json.Unmarshal([]byte(out), &res); err != nil {
+		t.Fatalf("hook output is not JSON: %v\n%s", err, out)
+	}
+	got := res.HookSpecificOutput
+	if got.HookEventName != "PostToolUse" || !strings.HasPrefix(got.AdditionalContext, "Message from @fig ") ||
+		!strings.HasSuffix(got.AdditionalContext, ": hello from fig") {
+		t.Fatalf("got %+v, want PostToolUse context from fig", got)
 	}
 }
