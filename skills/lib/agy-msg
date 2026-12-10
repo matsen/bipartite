@@ -18,7 +18,8 @@ sessions=${BIP_CLAUDE_SESSIONS:-$HOME/.claude/sessions}
 # check as reset-session), and only when it is idle. agy's footer, the last line
 # that is not blank, reads "? for shortcuts" then and "esc to cancel" in a turn;
 # it is read alone, since the same text may be on screen in a turn. A Claude
-# session's registry entry says "idle", and its pane must show no permission
+# session's registry entry says "idle", or "shell" (at the prompt with a
+# background shell open), and its pane must show no permission
 # prompt, whose Enter would pick "1. Yes".
 idle() {
 	local root fg
@@ -28,7 +29,7 @@ idle() {
 	if [ "$kind" = agy ]; then
 		tmux capture-pane -p -t "$pane" | grep -v '^[[:space:]]*$' | tail -n 1 | grep -qF '? for shortcuts'
 	else
-		[ "$(jq -r .status "$sessions/$pid.json" 2>/dev/null)" = idle ] &&
+		case "$(jq -r .status "$sessions/$pid.json" 2>/dev/null)" in idle | shell) ;; *) return 1 ;; esac &&
 			! tmux capture-pane -p -t "$pane" | grep -qE 'Do you want to proceed|❯ 1\.'
 	fi
 }
