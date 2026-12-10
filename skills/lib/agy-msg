@@ -112,6 +112,8 @@ fi
 # idle and wake it only if the message is still unread. Give up after 30 min.
 # The waiter runs under the tmux server: agy kills what its commands leave
 # running, setsid or not.
-# %q quotes each argument for the shell tmux runs it in.
-tmux run-shell -b "$(printf '%q ' "$(readlink -f "$0")" --wait "$kind" "$pid" "$pane" "$box")"
+# %q quotes each argument for the shell tmux runs it in. tmux shows any output
+# or failure of a run-shell command in view mode over the sender's pane, so the
+# waiter must print nothing and always exit 0.
+tmux run-shell -b "$(printf '%q ' "$(readlink -f "$0")" --wait "$kind" "$pid" "$pane" "$box") >/dev/null 2>&1; true"
 echo "agy-msg: queued for $to ($pane); it reads it at its next model call"
