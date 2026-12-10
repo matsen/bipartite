@@ -1,23 +1,45 @@
 #!/bin/bash
-# agy-inbox-hook: an agy PreInvocation hook that delivers this session's queued
-# agy-msg messages as system messages (#598). It claims each file by rename
-# before reading it, so two hooks never deliver one message twice.
+# agy-inbox-hook: deliver a session's queued agy-msg messages (#598). It runs as
+# an agy PreInvocation hook, named by BIP_AGY_NAME, and as a Claude Code
+# UserPromptSubmit and PostToolUse hook, named by its ~/.claude/sessions entry.
+# It claims each file by rename before reading it, so two hooks never deliver
+# one message twice.
 set -u
-payload=$(cat)
-name=${BIP_AGY_NAME:-}
 # Keep this default in step with agy-msg.
 inbox_root=${BIP_AGY_INBOX:-${XDG_STATE_HOME:-$HOME/.local/state}/bip/agy-inbox}
+sessions=${BIP_CLAUDE_SESSIONS:-$HOME/.claude/sessions}
+none() {
+	echo '{}'
+	exit 0
+}
+payload=$(cat)
+# Claude runs this on every tool call in every session, so leave first when no
+# message is queued for anyone.
+compgen -G "$inbox_root/*/*.msg" >/dev/null || none
+# A message no session read within a day keeps every session off that fast
+# path; set it aside.
+find "$inbox_root" -mindepth 2 -maxdepth 2 -name '*.msg' -mmin +1440 -exec mv {} {}.expired \; 2>/dev/null
+event=$(jq -r '.hook_event_name // empty' <<<"$payload" 2>/dev/null)
+if [ -n "$event" ]; then
+	# Claude. A subagent's hook input carries agent_id; leave the messages for
+	# the session itself.
+	[ "$(jq -r '.agent_id // empty' <<<"$payload")" = "" ] || none
+	sid=$(jq -r '.session_id // empty' <<<"$payload")
+	[ -n "$sid" ] || none
+	# grep first: jq stops at a registry file that is half written.
+	name=""
+	for f in $(grep -lF "\"$sid\"" "$sessions"/*.json 2>/dev/null); do
+		name=$(jq -r --arg s "$sid" 'select(.sessionId == $s) | .name // empty' "$f" 2>/dev/null)
+		[ -n "$name" ] && break
+	done
+else
+	# agy. Subagents run in the session's process and inherit BIP_AGY_NAME;
+	# leave the messages for the session's own conversation.
+	[ "$(jq -r '(.conversationId // "") == (.rootConversationId // .conversationId // "")' <<<"$payload" 2>/dev/null)" != false ] || none
+	name=${BIP_AGY_NAME:-}
+fi
 box="$inbox_root/$name"
-if [ -z "$name" ] || [ ! -d "$box" ]; then
-	echo '{}'
-	exit 0
-fi
-# Subagents run in the session's process and inherit BIP_AGY_NAME; leave the
-# messages for the session's own conversation.
-if [ "$(jq -r '(.conversationId // "") == (.rootConversationId // .conversationId // "")' <<<"$payload" 2>/dev/null)" = false ]; then
-	echo '{}'
-	exit 0
-fi
+[ -n "$name" ] && [ -d "$box" ] || none
 claimed=()
 for f in "$box"/*.msg; do
 	[ -e "$f" ] || continue
@@ -29,13 +51,11 @@ for f in "$box"/*.msg; do
 		mv "$f.claimed.$$" "$f.bad"
 	fi
 done
-if [ ${#claimed[@]} = 0 ]; then
-	echo '{}'
-	exit 0
+[ ${#claimed[@]} -gt 0 ] || none
+if [ -n "$event" ]; then
+	out=$(jq -s --arg e "$event" '{hookSpecificOutput: {hookEventName: $e, additionalContext: join("\n\n")}}' "${claimed[@]}") || none
+else
+	out=$(jq -s '{injectSteps: map({systemMessage: {systemMessage: .}})}' "${claimed[@]}") || none
 fi
-out=$(jq -s '{injectSteps: map({systemMessage: {systemMessage: .}})}' "${claimed[@]}") || {
-	echo '{}'
-	exit 0
-}
 printf '%s\n' "$out"
 rm -f "${claimed[@]}"

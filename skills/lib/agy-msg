@@ -1,26 +1,36 @@
 #!/bin/bash
-# agy-msg: send a message to another agy session, without forking it or typing
-# the message as the user's turn (#598).
+# agy-msg: send a message to an agy session, or from an agy session to a Claude
+# Code session, without forking the recipient or typing the message as the
+# user's turn (#598).
 #
-# Usage:  agy-msg <to> <text...>
+# Usage:  agy-msg [@]<to> <text...>
 #
-# Each agy session is started with BIP_AGY_NAME=<name>. The message is queued
-# in <to>'s inbox; agy-inbox-hook, a PreInvocation hook, delivers it as a system
-# message before <to>'s next model call. A busy recipient therefore gets it
-# mid-turn. An idle one is woken by typing the fixed string "check inbox", which
-# carries no peer text: keystrokes in a pane read as the user's own turn.
+# An agy session is named by BIP_AGY_NAME=<name> at launch; a Claude session by
+# its name in ~/.claude/sessions. The message is queued in <to>'s inbox, and
+# agy-inbox-hook delivers it as context before <to>'s next model call (agy) or
+# after its next tool call (Claude). A busy recipient therefore gets it mid-turn.
+# An idle one is woken by typing the fixed string "check inbox", which carries
+# no peer text: keystrokes in a pane read as the user's own turn.
 set -u
+sessions=${BIP_CLAUDE_SESSIONS:-$HOME/.claude/sessions}
 
-# Type only into a pane whose foreground program is agy (the same check as
-# reset-session), and only when it is idle: agy's footer, the last line that is
-# not blank, reads "? for shortcuts" then, and "esc to cancel" during a turn.
-# The footer is read alone, since the same text may be on screen in a turn.
+# Type only into a pane whose foreground program is the recipient's (the same
+# check as reset-session), and only when it is idle. agy's footer, the last line
+# that is not blank, reads "? for shortcuts" then and "esc to cancel" in a turn;
+# it is read alone, since the same text may be on screen in a turn. A Claude
+# session's registry entry says "idle", and its pane must show no permission
+# prompt, whose Enter would pick "1. Yes".
 idle() {
 	local root fg
 	root=$(tmux display-message -p -t "$pane" '#{pane_pid}' 2>/dev/null) || return 1
 	fg=$(ps -o tpgid= -p "$root" 2>/dev/null | tr -d ' ')
-	[ -n "$fg" ] && pgrep -g "$fg" -x agy >/dev/null &&
+	[ -n "$fg" ] && pgrep -g "$fg" -x "$kind" >/dev/null || return 1
+	if [ "$kind" = agy ]; then
 		tmux capture-pane -p -t "$pane" | grep -v '^[[:space:]]*$' | tail -n 1 | grep -qF '? for shortcuts'
+	else
+		[ "$(jq -r .status "$sessions/$pid.json" 2>/dev/null)" = idle ] &&
+			! tmux capture-pane -p -t "$pane" | grep -qE 'Do you want to proceed|❯ 1\.'
+	fi
 }
 wake() {
 	tmux send-keys -t "$pane" -l "check inbox"
@@ -29,9 +39,10 @@ wake() {
 }
 unread() { compgen -G "$box/*.msg" >/dev/null; }
 
-# agy-msg --wait <pane> <box>: the waiter started below for a busy recipient.
+# agy-msg --wait <kind> <pid> <pane> <box>: the waiter started below for a busy
+# recipient.
 if [ "${1:-}" = --wait ]; then
-	pane=$2 box=$3
+	kind=$2 pid=$3 pane=$4 box=$5
 	for _ in $(seq 900); do
 		unread || exit 0
 		if idle; then wake; exit 0; fi
@@ -40,45 +51,66 @@ if [ "${1:-}" = --wait ]; then
 	exit 0
 fi
 
-to=${1:?usage: agy-msg <to> <text...>}
+to=${1:?usage: agy-msg [@]<to> <text...>}
+to=${to#@}
 shift
-[ $# -gt 0 ] || { echo "usage: agy-msg <to> <text...>" >&2; exit 2; }
-from=${BIP_AGY_NAME:?agy-msg: set BIP_AGY_NAME to the name of this session}
+[ -n "$to" ] && [ $# -gt 0 ] || { echo "usage: agy-msg [@]<to> <text...>" >&2; exit 2; }
+# The sender is an agy session's BIP_AGY_NAME, or the name of the Claude
+# session whose messaging socket this command inherited.
+from=${BIP_AGY_NAME:-}
+if [ -z "$from" ] && [ -n "${CLAUDE_CODE_MESSAGING_SOCKET:-}" ]; then
+	sock=${CLAUDE_CODE_MESSAGING_SOCKET##*/}
+	from=$(jq -r '.name // empty' "$sessions/${sock%.sock}.json" 2>/dev/null)
+fi
+[ -n "$from" ] || { echo "agy-msg: no sender name: set BIP_AGY_NAME" >&2; exit 2; }
+
+# Find the recipient: an agy process with BIP_AGY_NAME=<to> in its environment,
+# or a live Claude session named <to> in the registry. Every live session with
+# the name counts, with a pane or not, since each one's hook drains the inbox.
+found=()
+for p in $(pgrep -x agy); do
+	proc_env=$(tr '\0' '\n' 2>/dev/null <"/proc/$p/environ") || continue
+	grep -qxF "BIP_AGY_NAME=$to" <<<"$proc_env" || continue
+	found+=("agy $p $(sed -n 's/^TMUX_PANE=//p' <<<"$proc_env")")
+done
+# grep first: jq stops at a registry file that is half written.
+for f in $(grep -lF "\"$to\"" "$sessions"/*.json 2>/dev/null); do
+	read -r p tp < <(jq -r --arg n "$to" 'select(.name == $n) | "\(.pid) \(.tmux // "")"' "$f" 2>/dev/null) || continue
+	kill -0 "$p" 2>/dev/null && found+=("claude $p ${tp##*.}")
+done
+if [ ${#found[@]} -gt 1 ]; then
+	echo "agy-msg: ${#found[@]} sessions are named $to; nothing sent" >&2
+	exit 1
+fi
+
 # Keep this default in step with agy-inbox-hook.
 inbox_root=${BIP_AGY_INBOX:-${XDG_STATE_HOME:-$HOME/.local/state}/bip/agy-inbox}
 box="$inbox_root/$to"
 mkdir -p "$box"
-msg="Message from agy session $from (reply with \`agy-msg $from <text>\` if it asks for one): $*"
+msg="Message from @$from (reply with \`$(readlink -f "$0") @$from <text>\` if it asks for one): $*"
 f="$box/$(date +%s%N).$$"
 jq -n --arg m "$msg" '$m' >"$f.tmp" && mv "$f.tmp" "$f.msg" ||
 	{ echo "agy-msg: could not queue the message in $box" >&2; exit 1; }
 
-# Find the recipient's pane from the environment of the agy process named <to>.
-panes=()
-for pid in $(pgrep -x agy); do
-	proc_env=$(tr '\0' '\n' 2>/dev/null <"/proc/$pid/environ") || continue
-	grep -qxF "BIP_AGY_NAME=$to" <<<"$proc_env" || continue
-	p=$(sed -n 's/^TMUX_PANE=//p' <<<"$proc_env")
-	[ -n "$p" ] && panes+=("$p")
-done
-if [ ${#panes[@]} = 0 ]; then
-	echo "agy-msg: queued for $to; no running agy session has that name, so it is read at $to's next model call"
+if [ ${#found[@]} = 0 ]; then
+	echo "agy-msg: queued for $to; no running session has that name, so it waits in $box for a day"
 	exit 0
 fi
-if [ ${#panes[@]} -gt 1 ]; then
-	echo "agy-msg: queued for $to, but ${#panes[@]} agy sessions have that name (${panes[*]}); none woken" >&2
-	exit 1
+read -r kind pid pane <<<"${found[0]}"
+if [ -z "${pane:-}" ]; then
+	echo "agy-msg: queued for $to, which has no tmux pane; it reads it at its next tool or model call"
+	exit 0
 fi
-pane=${panes[0]}
 
 if idle; then
 	wake
 	echo "agy-msg: delivered to $to ($pane)"
 	exit 0
 fi
-# Busy: its hook may already have run for its last model call, so wait until it
-# is idle and wake it only if the message is still unread. Give up after 30 min.
+# Busy: its hook may already have run for its last call, so wait until it is
+# idle and wake it only if the message is still unread. Give up after 30 min.
 # The waiter runs under the tmux server: agy kills what its commands leave
 # running, setsid or not.
-tmux run-shell -b "$(printf '%q ' "$(readlink -f "$0")" --wait "$pane" "$box")"
+# %q quotes each argument for the shell tmux runs it in.
+tmux run-shell -b "$(printf '%q ' "$(readlink -f "$0")" --wait "$kind" "$pid" "$pane" "$box")"
 echo "agy-msg: queued for $to ($pane); it reads it at its next model call"
