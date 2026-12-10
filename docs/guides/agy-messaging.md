@@ -6,7 +6,7 @@ Use it, not agy's `send_message` tool, between agy sessions that were started se
 
 ## Setup
 
-1. Start each agy session with a name that is unique on the host. A Claude session's name is the one `ListAgents` shows, from `~/.claude/sessions/<pid>.json`.
+1. Start each agy session with a name that is unique on the host.
 
     ```sh
     BIP_AGY_NAME=pear agy
@@ -24,7 +24,7 @@ Use it, not agy's `send_message` tool, between agy sessions that were started se
     }
     ```
 
-3. For agy-to-Claude messages, add the same hook to `~/.claude/settings.json` as a `UserPromptSubmit` hook and as a `PostToolUse` hook with matcher `""`. It exits at once when no message is queued for anyone.
+3. For agy-to-Claude messages, add the same hook to `~/.claude/settings.json` as a `UserPromptSubmit` hook and as a `PostToolUse` hook with matcher `""`. It exits at once when no message is queued for anyone. A Claude session's name is the one `ListAgents` shows, from `~/.claude/sessions/<pid>.json`.
 
 ## Sending
 
@@ -38,7 +38,7 @@ The hook delivers each queued message as context. An agy session gets it as a sy
 
 An idle recipient needs a turn to start. `agy-msg` types the fixed string `check inbox` into its tmux pane, and never the message itself: text typed into a pane reads as the user's own turn. It types only when the recipient is the pane's foreground program and is idle. For agy, idle means the footer shows `? for shortcuts`. For Claude, it means the registry status is `idle` and no permission prompt is on screen. If the recipient is busy, a waiter started with `tmux run-shell -b` types `check inbox` when it goes idle, but only if the message is still unread. The waiter gives up after 30 minutes.
 
-`agy-msg` finds an agy recipient by reading `BIP_AGY_NAME` and `TMUX_PANE` from the environment of each running `agy` process. It finds a Claude recipient by name in `~/.claude/sessions`. If no session has the name, the message waits in the inbox. If two sessions have the name, `agy-msg` wakes neither and exits 1.
+`agy-msg` finds an agy recipient by reading `BIP_AGY_NAME` and `TMUX_PANE` from the environment of each running `agy` process. It finds a Claude recipient by name in `~/.claude/sessions`. It counts every live session with the name, including one with no tmux pane, since each one's hook would drain the inbox. If two sessions have the name, `agy-msg` sends nothing and exits 1. If none has it, the message waits in the inbox. The hook renames a message that is still unread after a day to `*.msg.expired`.
 
 ## Limits
 

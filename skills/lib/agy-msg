@@ -54,7 +54,7 @@ fi
 to=${1:?usage: agy-msg [@]<to> <text...>}
 to=${to#@}
 shift
-[ $# -gt 0 ] || { echo "usage: agy-msg <to> <text...>" >&2; exit 2; }
+[ -n "$to" ] && [ $# -gt 0 ] || { echo "usage: agy-msg [@]<to> <text...>" >&2; exit 2; }
 # The sender is an agy session's BIP_AGY_NAME, or the name of the Claude
 # session whose messaging socket this command inherited.
 from=${BIP_AGY_NAME:-}
@@ -63,6 +63,26 @@ if [ -z "$from" ] && [ -n "${CLAUDE_CODE_MESSAGING_SOCKET:-}" ]; then
 	from=$(jq -r '.name // empty' "$sessions/${sock%.sock}.json" 2>/dev/null)
 fi
 [ -n "$from" ] || { echo "agy-msg: no sender name: set BIP_AGY_NAME" >&2; exit 2; }
+
+# Find the recipient: an agy process with BIP_AGY_NAME=<to> in its environment,
+# or a live Claude session named <to> in the registry. Every live session with
+# the name counts, with a pane or not, since each one's hook drains the inbox.
+found=()
+for p in $(pgrep -x agy); do
+	proc_env=$(tr '\0' '\n' 2>/dev/null <"/proc/$p/environ") || continue
+	grep -qxF "BIP_AGY_NAME=$to" <<<"$proc_env" || continue
+	found+=("agy $p $(sed -n 's/^TMUX_PANE=//p' <<<"$proc_env")")
+done
+# grep first: jq stops at a registry file that is half written.
+for f in $(grep -lF "\"$to\"" "$sessions"/*.json 2>/dev/null); do
+	read -r p tp < <(jq -r --arg n "$to" 'select(.name == $n) | "\(.pid) \(.tmux // "")"' "$f" 2>/dev/null) || continue
+	kill -0 "$p" 2>/dev/null && found+=("claude $p ${tp##*.}")
+done
+if [ ${#found[@]} -gt 1 ]; then
+	echo "agy-msg: ${#found[@]} sessions are named $to; nothing sent" >&2
+	exit 1
+fi
+
 # Keep this default in step with agy-inbox-hook.
 inbox_root=${BIP_AGY_INBOX:-${XDG_STATE_HOME:-$HOME/.local/state}/bip/agy-inbox}
 box="$inbox_root/$to"
@@ -72,27 +92,15 @@ f="$box/$(date +%s%N).$$"
 jq -n --arg m "$msg" '$m' >"$f.tmp" && mv "$f.tmp" "$f.msg" ||
 	{ echo "agy-msg: could not queue the message in $box" >&2; exit 1; }
 
-# Find the recipient: an agy process with BIP_AGY_NAME=<to> in its environment,
-# or a live Claude session named <to> in the registry.
-found=()
-for p in $(pgrep -x agy); do
-	proc_env=$(tr '\0' '\n' 2>/dev/null <"/proc/$p/environ") || continue
-	grep -qxF "BIP_AGY_NAME=$to" <<<"$proc_env" || continue
-	tp=$(sed -n 's/^TMUX_PANE=//p' <<<"$proc_env")
-	[ -n "$tp" ] && found+=("agy $p $tp")
-done
-while read -r p tp; do
-	kill -0 "$p" 2>/dev/null && found+=("claude $p ${tp##*.}")
-done < <(jq -r --arg n "$to" 'select(.name == $n and (.tmux // "") != "") | "\(.pid) \(.tmux)"' "$sessions"/*.json 2>/dev/null)
 if [ ${#found[@]} = 0 ]; then
-	echo "agy-msg: queued for $to; no running session has that name, so it is read at $to's next model call"
+	echo "agy-msg: queued for $to; no running session has that name, so it waits in $box for a day"
 	exit 0
 fi
-if [ ${#found[@]} -gt 1 ]; then
-	echo "agy-msg: queued for $to, but ${#found[@]} sessions have that name; none woken" >&2
-	exit 1
-fi
 read -r kind pid pane <<<"${found[0]}"
+if [ -z "${pane:-}" ]; then
+	echo "agy-msg: queued for $to, which has no tmux pane; it reads it at its next tool or model call"
+	exit 0
+fi
 
 if idle; then
 	wake
@@ -103,5 +111,6 @@ fi
 # idle and wake it only if the message is still unread. Give up after 30 min.
 # The waiter runs under the tmux server: agy kills what its commands leave
 # running, setsid or not.
+# %q quotes each argument for the shell tmux runs it in.
 tmux run-shell -b "$(printf '%q ' "$(readlink -f "$0")" --wait "$kind" "$pid" "$pane" "$box")"
 echo "agy-msg: queued for $to ($pane); it reads it at its next model call"

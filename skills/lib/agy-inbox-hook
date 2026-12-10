@@ -12,10 +12,13 @@ none() {
 	echo '{}'
 	exit 0
 }
+payload=$(cat)
 # Claude runs this on every tool call in every session, so leave first when no
 # message is queued for anyone.
 compgen -G "$inbox_root/*/*.msg" >/dev/null || none
-payload=$(cat)
+# A message no session read within a day keeps every session off that fast
+# path; set it aside.
+find "$inbox_root" -mindepth 2 -maxdepth 2 -name '*.msg' -mmin +1440 -exec mv {} {}.expired \; 2>/dev/null
 event=$(jq -r '.hook_event_name // empty' <<<"$payload" 2>/dev/null)
 if [ -n "$event" ]; then
 	# Claude. A subagent's hook input carries agent_id; leave the messages for
@@ -23,7 +26,12 @@ if [ -n "$event" ]; then
 	[ "$(jq -r '.agent_id // empty' <<<"$payload")" = "" ] || none
 	sid=$(jq -r '.session_id // empty' <<<"$payload")
 	[ -n "$sid" ] || none
-	name=$(jq -r --arg s "$sid" 'select(.sessionId == $s) | .name // empty' "$sessions"/*.json 2>/dev/null | head -n 1)
+	# grep first: jq stops at a registry file that is half written.
+	name=""
+	for f in $(grep -lF "\"$sid\"" "$sessions"/*.json 2>/dev/null); do
+		name=$(jq -r --arg s "$sid" 'select(.sessionId == $s) | .name // empty' "$f" 2>/dev/null)
+		[ -n "$name" ] && break
+	done
 else
 	# agy. Subagents run in the session's process and inherit BIP_AGY_NAME;
 	# leave the messages for the session's own conversation.

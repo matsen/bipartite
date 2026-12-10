@@ -5,8 +5,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // rootPayload is a PreInvocation payload for a session's own conversation.
@@ -41,6 +43,22 @@ func runAgyLibEnv(t *testing.T, script, inbox, name, stdin string, extra []strin
 		t.Fatalf("%s %v failed: %v\nOutput: %s", script, args, err, out)
 	}
 	return strings.TrimSpace(string(out))
+}
+
+// agyMsgExitCode runs agy-msg as from and returns its exit code.
+func agyMsgExitCode(t *testing.T, inbox, from string, args ...string) int {
+	t.Helper()
+	cmd := exec.Command(filepath.Join(moduleRoot(t), "skills", "lib", "agy-msg"), args...)
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + t.TempDir(), "BIP_AGY_INBOX=" + inbox,
+		"BIP_CLAUDE_SESSIONS=" + filepath.Join(inbox, "sessions"), "BIP_AGY_NAME=" + from}
+	err := cmd.Run()
+	if exitErr, ok := err.(*exec.ExitError); ok {
+		return exitErr.ExitCode()
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return 0
 }
 
 // hookMessages parses agy-inbox-hook output into its system messages.
@@ -192,5 +210,48 @@ func TestAgyInboxHookClaude(t *testing.T) {
 	if got.HookEventName != "PostToolUse" || !strings.HasPrefix(got.AdditionalContext, "Message from @fig ") ||
 		!strings.HasSuffix(got.AdditionalContext, ": hello from fig") {
 		t.Fatalf("got %+v, want PostToolUse context from fig", got)
+	}
+}
+
+// TestAgyMsgRefusesSharedName checks that agy-msg sends nothing when two live
+// sessions have the recipient's name, even if only one has a pane: both hooks
+// would drain the inbox, so either could take the message.
+func TestAgyMsgRefusesSharedName(t *testing.T) {
+	inbox := t.TempDir()
+	sleep := exec.Command("sleep", "30")
+	if err := sleep.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer sleep.Process.Kill()
+	writeSession(t, inbox, strconv.Itoa(os.Getpid()), "s-1", "twin")
+	writeSession(t, inbox, strconv.Itoa(sleep.Process.Pid), "s-2", "twin")
+	if code := agyMsgExitCode(t, inbox, "pear", "twin", "hi"); code != 1 {
+		t.Fatalf("exit code %d, want 1", code)
+	}
+	if left, _ := filepath.Glob(filepath.Join(inbox, "twin", "*")); len(left) != 0 {
+		t.Fatalf("queued despite the shared name: %v", left)
+	}
+	if code := agyMsgExitCode(t, inbox, "pear", "@", "hi"); code != 2 {
+		t.Fatalf("empty recipient: exit code %d, want 2", code)
+	}
+}
+
+// TestAgyInboxHookExpiresOldMail checks that a message unread for a day is set
+// aside, so it stops slowing every session's hook.
+func TestAgyInboxHookExpiresOldMail(t *testing.T) {
+	inbox := t.TempDir()
+	send(t, inbox, "pear", "ghost", "anyone there?")
+	old := time.Now().Add(-25 * time.Hour)
+	msgs, _ := filepath.Glob(filepath.Join(inbox, "ghost", "*.msg"))
+	for _, m := range msgs {
+		if err := os.Chtimes(m, old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if out := drain(t, inbox, "someone-else"); out != "{}" {
+		t.Fatalf("got %q, want {}", out)
+	}
+	if left, _ := filepath.Glob(filepath.Join(inbox, "ghost", "*.msg.expired")); len(left) != 1 {
+		t.Fatalf("got %v, want one expired message", left)
 	}
 }
