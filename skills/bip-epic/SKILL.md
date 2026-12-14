@@ -179,7 +179,7 @@ Follow the **EPIC body update pattern** below whenever findings come in, items c
 **User decisions enter the body only against a `FINAL` shape** (`/bip-conductor` "Decision relays: PROVISIONAL and FINAL").
 - From a `PROVISIONAL` relay, write only that a decision is pending. `FINAL` arrives in `.epic-decisions.md` in the conductor cwd, or from staff.
 - Only `FINAL`, or a decision reached in this session, authorizes the write; restate the decision's substance. Quote marks hold only the user's words; the owner's gloss goes outside, labelled.
-- Staff's "staff applying <ruling, link>" and "staff ruling" relays carry no `FINAL` mark; write each as labelled (the latter as "staff ruling (<date, link>)"), never as a new user decision.
+- Staff's "staff applying <ruling, link>" and "staff ruling" relays carry no `FINAL` mark; write each as labelled (the latter as "staff ruling (<date, link>)"), never as a new user decision. A project lead's "lead ruling" is written the same way.
 - An unmarked relay is not a decision and not a cue to ask the user: ask the relaying session for the marked form.
 
 ### Step 6: Hand spawn intent to the conductor

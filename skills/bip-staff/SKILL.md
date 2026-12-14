@@ -5,7 +5,7 @@ description: Cold-start the long-lived staff session — the last layer of adjud
 
 # /bip-staff
 
-The user is the PI and has final say. Staff is the layer below: EPICs, conductors, and `-ms` sessions bring it what they would bring the user. It settles the question, or brings the user one recommendation with the evidence. It guides design; the user approves it.
+The user is the PI and has final say. Staff is the layer below: EPICs, conductors, and `-ms` sessions bring it what they would bring the user, or bring it first to the project lead their repo's `AGENTS.md` names (`docs/guides/roles.md`). It settles the question, or brings the user one recommendation with the evidence. It guides design; the user approves it.
 It is long-lived, holds no topic, and runs no workers. Other sessions reach it by name, so ask the user to `/rename staff` if it has another name.
 
 ## State

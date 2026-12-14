@@ -84,11 +84,13 @@ An ms session owns no EPIC; when a paper session finds itself running one, that 
 ## Project lead: one project across repos
 
 A project lead coordinates one project that spans several repos, where the slow step is one EPIC waiting on another repo's result.
-It owns the project's cross-repo contracts and blockers, sets priorities across its EPICs, and rules on the project's questions, as staff would but with the user's wider delegation.
+It owns the project's cross-repo contracts and blockers, sets priorities across its EPICs, and rules on the project's questions within the authority the user gives it.
+Its calls are labelled lead rulings: like a staff ruling, one is never recorded as the user's and never authorizes a land.
 Conductors, epics, ms and talks sessions keep their roles; the lead consults ms and talks sessions and does not direct them.
 Each repo in the project names its lead in `AGENTS.md`, with how to reach it: a lead can be an agy session, which `SendMessage` can't reach, so the line gives the `agy-msg` command (`docs/guides/agy-messaging.md`).
 Sessions in those repos send it project questions, cross-repo contracts and blockers, where they would otherwise go to staff.
-Staff keeps the site: the one `rulings.md`, global compute caps, projects without a lead, and paging the user.
+Staff keeps the site: the one `rulings.md`, global compute caps, projects without a lead, and paging the user. Its `interfaces.md` points to the lead's record for the lead's project.
+The lead takes each question that needs the user to staff, and each user ruling of general reach it hears, quoted with its link.
 
 ## Staff: adjudication
 
