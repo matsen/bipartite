@@ -7,10 +7,24 @@ Bipartite replaces GUI reference managers with a CLI that both humans and agents
 Start from the [nexus-template](https://github.com/matsen/nexus-template), then configure and import:
 
 ```bash
-bip config pdf-root ~/Google\ Drive/My\ Drive/Paperpile
 bip import --format paperpile ~/Downloads/export.json
 bip rebuild
 ```
+
+### PDFs
+
+`bip open` and the `/bip-lit` skills read PDFs from a local copy of the Paperpile folder in Google Drive. Turn on Google Drive sync in Paperpile's settings, then make the folder visible on each machine:
+
+- **Mac:** install Google Drive for desktop. The folder is at `~/Library/CloudStorage/GoogleDrive-<email>/My Drive/Paperpile`.
+- **Linux:** mount Drive with [rclone](https://rclone.org/drive/). Run `rclone config` to add a remote named `gdrive`, then mount it, for example `rclone mount gdrive: ~/gdrive --vfs-cache-mode full`. A systemd user service keeps the mount up across logins. The folder is then `~/gdrive/Paperpile`.
+
+Set the path per machine in your shell profile:
+
+```bash
+export BIP_PDF_ROOT="$HOME/gdrive/Paperpile"   # Linux example
+```
+
+`$BIP_PDF_ROOT` overrides `pdf_root` in the nexus's `.bipartite/config.yml`. `bip config pdf-root <path>` writes that file, which the nexus commits, so it holds one machine's path. Use the environment variable on every other machine. Check the result with `bip config pdf-root --human`.
 
 Paperpile import preserves the `notes` field from your Paperpile library. Notes appear in `bip get` output and are searchable via `bip search`.
 
