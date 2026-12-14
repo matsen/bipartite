@@ -1,13 +1,12 @@
 #!/bin/bash
 # agy-inbox-hook: deliver a session's queued agy-msg messages (#598). It runs as
-# an agy PreInvocation hook, named by BIP_AGY_NAME, and as a Claude Code
+# an agy PreInvocation hook, named as agy-name.sh reads it, and as a Claude Code
 # UserPromptSubmit and PostToolUse hook, named by its ~/.claude/sessions entry.
 # It claims each file by rename before reading it, so two hooks never deliver
 # one message twice.
 set -u
-# Keep this default in step with agy-msg.
-inbox_root=${BIP_AGY_INBOX:-${XDG_STATE_HOME:-$HOME/.local/state}/bip/agy-inbox}
 sessions=${BIP_CLAUDE_SESSIONS:-$HOME/.claude/sessions}
+. "$(dirname "$(readlink -f "$0")")/agy-name.sh"
 none() {
 	echo '{}'
 	exit 0
@@ -33,10 +32,13 @@ if [ -n "$event" ]; then
 		[ -n "$name" ] && break
 	done
 else
-	# agy. Subagents run in the session's process and inherit BIP_AGY_NAME;
-	# leave the messages for the session's own conversation.
+	# agy. Subagents run in the session's process and share its name; leave
+	# the messages for the session's own conversation.
 	[ "$(jq -r '(.conversationId // "") == (.rootConversationId // .conversationId // "")' <<<"$payload" 2>/dev/null)" != false ] || none
 	name=${BIP_AGY_NAME:-}
+	if [ -z "$name" ] && self=$(agy_pid); then
+		name=$(agy_name "$self")
+	fi
 fi
 box="$inbox_root/$name"
 [ -n "$name" ] && [ -d "$box" ] || none
