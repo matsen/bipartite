@@ -13,7 +13,7 @@ bip rebuild
 
 ### PDFs
 
-`bip open` and the `/bip-lit` skills read PDFs from a local copy of the Paperpile folder in Google Drive. Turn on Google Drive sync in Paperpile's settings, then make the folder visible on each machine:
+`bip open` and the `/bip-lit` skills read PDFs from a local copy of the `Paperpile` folder in Google Drive, where Paperpile stores its PDFs. Make that folder visible on each machine:
 
 - **Mac:** install Google Drive for desktop. The folder is at `~/Library/CloudStorage/GoogleDrive-<email>/My Drive/Paperpile`.
 - **Linux:** mount Drive with [rclone](https://rclone.org/drive/). Run `rclone config` to add a remote named `gdrive`, then mount it, for example `rclone mount gdrive: ~/gdrive --vfs-cache-mode full`. A systemd user service keeps the mount up across logins. The folder is then `~/gdrive/Paperpile`.
