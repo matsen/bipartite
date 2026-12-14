@@ -41,7 +41,7 @@ Step 2 uses the conductor's occupancy table to scope Group A; Step 6 uses it as 
 - Before writing that the EPIC's question is answered, quote the question and state which measured quantity closes it, and by how much (say so if it is one stage at one fixture).
 - Run a skeptic subagent before claiming a question answered and before filing an issue you wrote. Send the draft's path to each ms session in the `Feeds:` line too, which says whether published work already predicts the answer; fold in a reply that arrives before filing, but don't hold the issue for it. File every new issue through `/bip-issue-check`, never raw `gh issue create`.
 - Check attribution ("who found it") against the log or PR before repeating it.
-- Escalate a question to the user only if its answers lead to different actions; take any shared first step now and ask only about the fork. How to test (seeds, sample size, decision rule) is yours to rule on, or staff's. Put the question as one line in your report, escalate per `/bip-conductor`'s "Paging the user", park only that item, and keep working.
+- Escalate a question to the user only if its answers lead to different actions; take any shared first step now and ask only about the fork. How to test (seeds, sample size, decision rule) is yours to rule on, or your project lead's (named in the repo's `AGENTS.md`) or staff's. Put the question as one line in your report, escalate per `/bip-conductor`'s "Paging the user", park only that item, and keep working.
 
 ## Configuration
 
@@ -179,7 +179,7 @@ Follow the **EPIC body update pattern** below whenever findings come in, items c
 **User decisions enter the body only against a `FINAL` shape** (`/bip-conductor` "Decision relays: PROVISIONAL and FINAL").
 - From a `PROVISIONAL` relay, write only that a decision is pending. `FINAL` arrives in `.epic-decisions.md` in the conductor cwd, or from staff.
 - Only `FINAL`, or a decision reached in this session, authorizes the write; restate the decision's substance. Quote marks hold only the user's words; the owner's gloss goes outside, labelled.
-- Staff's "staff applying <ruling, link>" and "staff ruling" relays carry no `FINAL` mark; write each as labelled (the latter as "staff ruling (<date, link>)"), never as a new user decision.
+- Staff's "staff applying <ruling, link>" and "staff ruling" relays carry no `FINAL` mark; write each as labelled (the latter as "staff ruling (<date, link>)"), never as a new user decision. A project lead's "lead ruling" is written the same way.
 - An unmarked relay is not a decision and not a cue to ask the user: ask the relaying session for the marked form.
 
 ### Step 6: Hand spawn intent to the conductor
