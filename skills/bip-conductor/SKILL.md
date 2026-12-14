@@ -54,7 +54,7 @@ Escalate only when a resolution risks data loss, a clobbered remote checkout, tw
 
 ### Paging the user
 
-For a question that clears that bar and is the user's, the session that owns its subject escalates it to `staff` (`/bip-staff`): the question, a link to its state, and who will act on the answer.
+For a question that clears that bar and is the user's, the session that owns its subject escalates it to the project lead its repo's `AGENTS.md` names, or else to `staff` (`/bip-staff`): the question, a link to its state, and who will act on the answer.
 A topic PR's landing exception or worth question is its epic's, though the conductor lands it; a host question is infra's; fleet mechanics are the conductor's.
 If no live session owns the topic's EPIC, the conductor escalates to staff directly, naming the EPIC and who will act.
 Escalate each item when it arises; batching is staff's job.

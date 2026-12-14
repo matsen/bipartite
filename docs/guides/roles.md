@@ -10,6 +10,7 @@ This page names the roles; the skills carry the procedures.
 | Epic | one per live EPIC, one EPIC each | the EPIC: its body, its direction, the current edge of its topic | `/bip-epic <N>` |
 | Manuscript (ms) | one per paper | the paper: broad perspective, literature, what the results mean for it | `/bip-ms` |
 | Talks | one per project that gives talks | live: the decks, the group's questions and responses, the exploratory scripts behind them | `/bip-talk` |
+| Project lead | optional, one per project that spans repos | the project's cross-repo contracts, blockers and priorities; project rulings | named in each repo's `AGENTS.md` |
 | Staff | one per site | adjudication, the user's rulings, paging the user | `/bip-staff` |
 | Worker | one per issue in flight | one issue's branch and PR | spawned by the conductor |
 
@@ -27,7 +28,7 @@ Workers reach it through `$CLONE_ROOT/.conductor-session`, which it rewrites eve
 
 An epic session owns exactly one EPIC.
 It keeps the EPIC body current, drafts spawn briefs for its EPIC, and judges whether its workers' results answer the question the EPIC asked.
-Its questions to the user go directly when the user is in its window, otherwise through staff.
+Its questions to the user go directly when the user is in its window, otherwise through its project lead, or staff where there is none.
 
 **One EPIC per epic session is a bright line.**
 A session that finds itself wanting a second EPIC has found either two EPICs that should merge, or a second topic that needs its own session.
@@ -79,6 +80,15 @@ The paper is the project's storehouse: readable Methods and Results that the ses
 It is the project's resource for questions and guidance, from what the project and the field know: it holds the perspective across EPICs and repos, knows the literature (`/bip-lit`), and decides what results mean for the paper, which follows from that perspective.
 An epic consults the papers in its `Feeds:` line before it changes direction; they are consulted, not a gate. It also sends each landed or reported result to the ms session named there as the result arrives, marked checked, reported or provisional, so the result reaches that session's notes record even while the paper waits. A result that names a consumer in another EPIC (a repo, an issue, or an owner) goes to that EPIC's owner too, with what it licenses and what it doesn't; that owner replies with the action it will take.
 An ms session owns no EPIC; when a paper session finds itself running one, that EPIC needs its own epic session.
+
+## Project lead: one project across repos
+
+A project lead coordinates one project that spans several repos, where the slow step is one EPIC waiting on another repo's result.
+It owns the project's cross-repo contracts and blockers, sets priorities across its EPICs, and rules on the project's questions, as staff would but with the user's wider delegation.
+Conductors, epics, ms and talks sessions keep their roles; the lead consults ms and talks sessions and does not direct them.
+Each repo in the project names its lead in `AGENTS.md`, with how to reach it: a lead can be an agy session, which `SendMessage` can't reach, so the line gives the `agy-msg` command (`docs/guides/agy-messaging.md`).
+Sessions in those repos send it project questions, cross-repo contracts and blockers, where they would otherwise go to staff.
+Staff keeps the site: the one `rulings.md`, global compute caps, projects without a lead, and paging the user.
 
 ## Staff: adjudication
 
