@@ -255,3 +255,86 @@ func TestAgyInboxHookExpiresOldMail(t *testing.T) {
 		t.Fatalf("got %v, want one expired message", left)
 	}
 }
+
+// runInAgy runs script with bash under a fake agy process: a script named agy,
+// so the processes it starts find an agy ancestor, as they would in a session.
+// It returns the combined output and the exit code.
+func runInAgy(t *testing.T, inbox, script string) (string, int) {
+	t.Helper()
+	bin := t.TempDir()
+	if err := os.WriteFile(filepath.Join(bin, "agy"), []byte("#!/bin/bash\n\"$@\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(filepath.Join(bin, "agy"), "bash", "-c", script)
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + t.TempDir(), "BIP_AGY_INBOX=" + inbox,
+		"BIP_CLAUDE_SESSIONS=" + filepath.Join(inbox, "sessions"),
+		"L=" + filepath.Join(moduleRoot(t), "skills", "lib")}
+	out, err := cmd.CombinedOutput()
+	if exitErr, ok := err.(*exec.ExitError); ok {
+		return string(out), exitErr.ExitCode()
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out), 0
+}
+
+// TestAgyMsgNamesUnnamedSession checks that an agy session launched without
+// BIP_AGY_NAME can name itself, by --name or by a send with BIP_AGY_NAME on the
+// command, and that its hook then delivers its messages.
+func TestAgyMsgNamesUnnamedSession(t *testing.T) {
+	inbox := t.TempDir()
+	if out, code := runInAgy(t, inbox, `$L/agy-msg @bob hi`); code != 2 {
+		t.Fatalf("unnamed send: exit code %d, want 2\n%s", code, out)
+	}
+
+	out, code := runInAgy(t, inbox, `
+		BIP_AGY_NAME=alice $L/agy-msg @bob one >/dev/null || exit 1
+		$L/agy-msg @bob two >/dev/null || exit 1
+		mkdir -p "$BIP_AGY_INBOX/alice" && printf '"for alice"' > "$BIP_AGY_INBOX/alice/x.msg"
+		echo '`+rootPayload+`' | $L/agy-inbox-hook`)
+	if code != 0 {
+		t.Fatalf("exit code %d\n%s", code, out)
+	}
+	if msgs := hookMessages(t, out); len(msgs) != 1 || msgs[0] != "for alice" {
+		t.Fatalf("hook delivered %q, want [for alice]", msgs)
+	}
+	msgs := hookMessages(t, drain(t, inbox, "bob"))
+	if len(msgs) != 2 {
+		t.Fatalf("bob got %d messages, want 2: %q", len(msgs), msgs)
+	}
+	for _, m := range msgs {
+		if !strings.HasPrefix(m, "Message from @alice ") {
+			t.Errorf("message %q, want sender alice", m)
+		}
+	}
+
+	// A new agy process is unnamed: alice's name belonged to her process.
+	runInAgy(t, inbox, `mkdir -p "$BIP_AGY_INBOX/alice" && printf '"late"' > "$BIP_AGY_INBOX/alice/y.msg"`)
+	if out, _ := runInAgy(t, inbox, `echo '`+rootPayload+`' | $L/agy-inbox-hook`); strings.TrimSpace(out) != "{}" {
+		t.Fatalf("hook in a new process: got %q, want {}", out)
+	}
+}
+
+// TestAgyMsgNameMustBeFree checks that --name refuses a name a live session
+// already has.
+func TestAgyMsgNameMustBeFree(t *testing.T) {
+	inbox := t.TempDir()
+	stop := filepath.Join(t.TempDir(), "stop")
+	ready := filepath.Join(t.TempDir(), "ready")
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		runInAgy(t, inbox, `$L/agy-msg --name twin >/dev/null && touch `+ready+`; for _ in $(seq 100); do [ -e `+stop+` ] && break; sleep 0.1; done`)
+	}()
+	defer func() { os.WriteFile(stop, nil, 0o644); <-done }()
+	for i := 0; i < 100; i++ {
+		if _, err := os.Stat(ready); err == nil {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if out, code := runInAgy(t, inbox, `$L/agy-msg --name twin`); code != 1 {
+		t.Fatalf("exit code %d, want 1\n%s", code, out)
+	}
+}
