@@ -13,7 +13,7 @@ Use it, not agy's `send_message` tool, between agy sessions that were started se
     ~/re/bipartite/skills/lib/agy-msg --name pear   # run by the agy session
     ```
 
-    A send with `BIP_AGY_NAME=<name>` on the command also names an unnamed session. `--name` refuses a name that another live session has. The name file lives in `<inbox root>/.names/`, keyed by the agy process's pid and start time, so the name ends with the process.
+    A send with `BIP_AGY_NAME=<name>` on the command also names an unnamed session. `--name` refuses a name that another live session has, and a session keeps its first name. The name file lives in `<inbox root>/.names/`, keyed by the boot and the agy process's pid and start time, so the name ends with the process.
 
 2. Add the inbox hook to `~/.gemini/config/hooks.json` once per host. It does nothing in an agy session that has no name.
 

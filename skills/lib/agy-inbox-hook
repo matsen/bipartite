@@ -5,8 +5,6 @@
 # It claims each file by rename before reading it, so two hooks never deliver
 # one message twice.
 set -u
-# Keep this default in step with agy-msg.
-inbox_root=${BIP_AGY_INBOX:-${XDG_STATE_HOME:-$HOME/.local/state}/bip/agy-inbox}
 sessions=${BIP_CLAUDE_SESSIONS:-$HOME/.claude/sessions}
 . "$(dirname "$(readlink -f "$0")")/agy-name.sh"
 none() {
@@ -38,7 +36,9 @@ else
 	# the messages for the session's own conversation.
 	[ "$(jq -r '(.conversationId // "") == (.rootConversationId // .conversationId // "")' <<<"$payload" 2>/dev/null)" != false ] || none
 	name=${BIP_AGY_NAME:-}
-	[ -n "$name" ] || { self=$(agy_pid) && name=$(agy_name "$self"); } || none
+	if [ -z "$name" ] && self=$(agy_pid); then
+		name=$(agy_name "$self")
+	fi
 fi
 box="$inbox_root/$name"
 [ -n "$name" ] && [ -d "$box" ] || none

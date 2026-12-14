@@ -51,7 +51,12 @@ func agyMsgExitCode(t *testing.T, inbox, from string, args ...string) int {
 	cmd := exec.Command(filepath.Join(moduleRoot(t), "skills", "lib", "agy-msg"), args...)
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + t.TempDir(), "BIP_AGY_INBOX=" + inbox,
 		"BIP_CLAUDE_SESSIONS=" + filepath.Join(inbox, "sessions"), "BIP_AGY_NAME=" + from}
-	err := cmd.Run()
+	return exitCode(t, cmd.Run())
+}
+
+// exitCode is the exit code a command's Run or Output error stands for.
+func exitCode(t *testing.T, err error) int {
+	t.Helper()
 	if exitErr, ok := err.(*exec.ExitError); ok {
 		return exitErr.ExitCode()
 	}
@@ -258,8 +263,9 @@ func TestAgyInboxHookExpiresOldMail(t *testing.T) {
 
 // runInAgy runs script with bash under a fake agy process: a script named agy,
 // so the processes it starts find an agy ancestor, as they would in a session.
-// It returns the combined output and the exit code.
-func runInAgy(t *testing.T, inbox, script string) (string, int) {
+// extra is added to the fake agy's environment. It returns the combined output
+// and the exit code.
+func runInAgy(t *testing.T, inbox, script string, extra ...string) (string, int) {
 	t.Helper()
 	bin := t.TempDir()
 	if err := os.WriteFile(filepath.Join(bin, "agy"), []byte("#!/bin/bash\n\"$@\"\n"), 0o755); err != nil {
@@ -269,14 +275,9 @@ func runInAgy(t *testing.T, inbox, script string) (string, int) {
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + t.TempDir(), "BIP_AGY_INBOX=" + inbox,
 		"BIP_CLAUDE_SESSIONS=" + filepath.Join(inbox, "sessions"),
 		"L=" + filepath.Join(moduleRoot(t), "skills", "lib")}
+	cmd.Env = append(cmd.Env, extra...)
 	out, err := cmd.CombinedOutput()
-	if exitErr, ok := err.(*exec.ExitError); ok {
-		return string(out), exitErr.ExitCode()
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(out), 0
+	return string(out), exitCode(t, err)
 }
 
 // TestAgyMsgNamesUnnamedSession checks that an agy session launched without
@@ -307,6 +308,26 @@ func TestAgyMsgNamesUnnamedSession(t *testing.T) {
 		if !strings.HasPrefix(m, "Message from @alice ") {
 			t.Errorf("message %q, want sender alice", m)
 		}
+	}
+
+	// A named session keeps its name, and a name must be routable.
+	for _, script := range []string{
+		`$L/agy-msg --name alice >/dev/null && $L/agy-msg --name zed`,
+		`$L/agy-msg --name @`,
+		`$L/agy-msg --name .hidden`,
+		`$L/agy-msg --name a/b`,
+	} {
+		if out, code := runInAgy(t, inbox, script); code != 1 {
+			t.Errorf("%s: exit code %d, want 1\n%s", script, code, out)
+		}
+	}
+	// A launch name wins over --name and over a name on the command.
+	out, code = runInAgy(t, inbox, `$L/agy-msg --name zed; BIP_AGY_NAME=zed $L/agy-msg @bob three`, "BIP_AGY_NAME=pear")
+	if code != 0 || !strings.Contains(out, "already named pear") {
+		t.Fatalf("launch name: exit code %d\n%s", code, out)
+	}
+	if msgs := hookMessages(t, drain(t, inbox, "bob")); len(msgs) != 1 || !strings.HasPrefix(msgs[0], "Message from @pear ") {
+		t.Fatalf("bob got %q, want one message from pear", msgs)
 	}
 
 	// A new agy process is unnamed: alice's name belonged to her process.

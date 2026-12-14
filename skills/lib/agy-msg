@@ -15,8 +15,6 @@
 # no peer text: keystrokes in a pane read as the user's own turn.
 set -u
 sessions=${BIP_CLAUDE_SESSIONS:-$HOME/.claude/sessions}
-# Keep this default in step with agy-inbox-hook.
-inbox_root=${BIP_AGY_INBOX:-${XDG_STATE_HOME:-$HOME/.local/state}/bip/agy-inbox}
 . "$(dirname "$(readlink -f "$0")")/agy-name.sh"
 
 # Type only into a pane whose foreground program is the recipient's (the same
@@ -57,15 +55,15 @@ if [ "${1:-}" = --wait ]; then
 	exit 0
 fi
 
-# named <name>: set found to every live session with that name: an agy process
+# find_sessions <name>: set found to every live session with that name: an agy process
 # or a Claude session in the registry, with a pane or not, since each one's hook
 # drains the inbox.
-named() {
+find_sessions() {
 	local p tp f
 	found=()
 	for p in $(pgrep -x agy); do
 		[ "$(agy_name "$p")" = "$1" ] || continue
-		found+=("agy $p $(tr '\0' '\n' 2>/dev/null <"/proc/$p/environ" | sed -n 's/^TMUX_PANE=//p')")
+		found+=("agy $p $(agy_env "$p" TMUX_PANE)")
 	done
 	# grep first: jq stops at a registry file that is half written.
 	for f in $(grep -lF "\"$1\"" "$sessions"/*.json 2>/dev/null); do
@@ -74,20 +72,28 @@ named() {
 	done
 }
 
-# register <agy pid> <name>: name an agy session that has no launch name. The
-# name must be free, since routing matches names exactly.
+# register <agy pid> <name>: name an agy session that has no name yet. The name
+# must be free, since routing matches names exactly; two sessions that register
+# one name at the same moment can both get it, and sends to it then fail.
+# A session keeps its first name: mail queued under it would be left behind.
 register() {
-	[ "$(agy_name "$1")" = "$2" ] && return 0
-	if tr '\0' '\n' 2>/dev/null <"/proc/$1/environ" | grep -q '^BIP_AGY_NAME='; then
-		echo "agy-msg: this session was launched as $(agy_name "$1"); keep that name" >&2
+	local cur
+	case $2 in '' | .* | */*)
+		echo "agy-msg: '$2' can't be a name: it must be non-empty, without '/' or a leading '.'" >&2
+		return 1 ;;
+	esac
+	cur=$(agy_name "$1")
+	[ "$cur" = "$2" ] && return 0
+	if [ -n "$cur" ]; then
+		echo "agy-msg: this session is already named $cur; keep that name" >&2
 		return 1
 	fi
-	named "$2"
+	find_sessions "$2"
 	if [ ${#found[@]} -gt 0 ]; then
 		echo "agy-msg: another session is already named $2" >&2
 		return 1
 	fi
-	mkdir -p "$names" && printf '%s\n' "$2" >"$(agy_key "$1")"
+	mkdir -p "$names" && printf '%s\n' "$2" >"$(agy_name_file "$1")"
 }
 
 if [ "${1:-}" = --name ]; then
@@ -120,7 +126,7 @@ if [ -z "$from" ] && [ -n "${CLAUDE_CODE_MESSAGING_SOCKET:-}" ]; then
 fi
 [ -n "$from" ] || { echo "agy-msg: no sender name: in an agy session, run agy-msg --name <name> once" >&2; exit 2; }
 
-named "$to"
+find_sessions "$to"
 if [ ${#found[@]} -gt 1 ]; then
 	echo "agy-msg: ${#found[@]} sessions are named $to; nothing sent" >&2
 	exit 1
