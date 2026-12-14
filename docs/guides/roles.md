@@ -10,7 +10,7 @@ This page names the roles; the skills carry the procedures.
 | Epic | one per live EPIC, one EPIC each | the EPIC: its body, its direction, the current edge of its topic | `/bip-epic <N>` |
 | Manuscript (ms) | one per paper | the paper: broad perspective, literature, what the results mean for it | `/bip-ms` |
 | Talks | one per project that gives talks | live: the decks, the group's questions and responses, the exploratory scripts behind them | `/bip-talk` |
-| Project lead | optional, one per project that spans repos | the project's cross-repo contracts, blockers and priorities; project rulings | named in each repo's `AGENTS.md` |
+| Project lead | optional, one per project that spans repos | the project's cross-repo contracts, blockers and priorities; project rulings | listed in `$NEXUS_PATH/leads.md` |
 | Staff | one per site | adjudication, the user's rulings, paging the user | `/bip-staff` |
 | Worker | one per issue in flight | one issue's branch and PR | spawned by the conductor |
 
@@ -87,7 +87,8 @@ A project lead coordinates one project that spans several repos, where the slow 
 It owns the project's cross-repo contracts and blockers, sets priorities across its EPICs, and rules on the project's questions within the authority the user gives it.
 Its calls are labelled lead rulings: like a staff ruling, one is never recorded as the user's and never authorizes a land.
 Conductors, epics, ms and talks sessions keep their roles; the lead consults ms and talks sessions and does not direct them.
-Each repo in the project names its lead in `AGENTS.md`, with how to reach it: a lead can be an agy session, which `SendMessage` can't reach, so the line gives the `agy-msg` command (`docs/guides/agy-messaging.md`).
+`$NEXUS_PATH/leads.md` lists each lead with its repos, its scope, and how to reach it: a lead can be an agy session, which `SendMessage` can't reach, so the row gives the `agy-msg` command (`docs/guides/agy-messaging.md`).
+The list stays in nexus, not in the repos: a lead is part of the user's own setup, and the repos are shared.
 Sessions in those repos send it project questions, cross-repo contracts and blockers, where they would otherwise go to staff.
 Staff keeps the site: the one `rulings.md`, global compute caps, projects without a lead, and paging the user. Its `interfaces.md` points to the lead's record for the lead's project.
 The lead takes each question that needs the user to staff, and each user ruling of general reach it hears, quoted with its link.
