@@ -59,6 +59,13 @@ Everything here holds across repos.
 
 Figures, and new slides that need one, go through one long-lived `/bip-helper`, within the short-readout limit above, so the session stays free to answer the user. Text edits to the deck source (wording, notes, splitting or reordering slides) are made inline and rebuilt at once, so the user can review them live.
 
+After each agreed edit and before showing the rebuild, read the two slides on each side of it, notes included. Fix, or tell the user, where the edit broke any of these:
+
+- a term or symbol now used before the slide that defines it;
+- a pointer ("next two slides", a roadmap line, an `@ref`) that now points at the wrong slide;
+- a number, claim or symbol on a neighbor that no longer agrees;
+- a neighbor that the edit now repeats or contradicts.
+
 - Start its worktree off `origin/<talk-branch>` in place of `origin/main`.
 - Each round, the helper runs `git fetch && git reset --hard origin/<talk-branch>`, does the work, and pushes a fresh helper branch.
 - The session fast-forwards or cherry-picks that branch onto the talk branch, pushes, rebuilds the served deck, and deletes the helper's remote branch. Deleting it lets the next round push without force after the session commits on its own.
