@@ -65,6 +65,13 @@ Figures, and new slides that need one, go through one long-lived `/bip-helper`, 
 - The helper's worktree is under `~/.local`, which snap chromium cannot read, so a DeckTape PDF build there fails. The helper renders from a copy under `~/`.
 - For a clean context, run `/bip-helper` stop steps 1–2 and 6, so the home and worktree stay but the old record goes. Then run its start steps 3–5 on the same `DIR` with the brief.
 
+After each agreed edit and before showing the rebuild, read the two slides on each side of it, notes included. Fix, or tell the user, where the edit broke any of these:
+
+- a term or symbol now used before the slide that defines it;
+- a pointer ("next two slides", a roadmap line, an `@ref`) that now points at the wrong slide;
+- a number, claim or symbol on a neighbor that no longer agrees;
+- a neighbor that the edit now repeats or contradicts.
+
 ## The cycle
 
 1. After a talk, the user relays the audience's questions, and the session writes `feedback.md`: quick answers first.
