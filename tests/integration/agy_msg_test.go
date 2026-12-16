@@ -242,8 +242,10 @@ func TestAgyMsgRefusesSharedName(t *testing.T) {
 	}
 }
 
-// TestAgyMsgCountsParkedJobOnce checks that a bg job parked by a live
-// interactive session of the same name is not a second session.
+// TestAgyMsgCountsParkedJobOnce checks that an interactive session and the bg
+// job it parked, under one name, are one recipient that keeps the interactive
+// session's pane. An empty TMUX and a fresh TMUX_TMPDIR keep tmux off the real
+// server.
 func TestAgyMsgCountsParkedJobOnce(t *testing.T) {
 	inbox := t.TempDir()
 	sleep := exec.Command("sleep", "30")
@@ -251,10 +253,11 @@ func TestAgyMsgCountsParkedJobOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer sleep.Process.Kill()
-	writeSession(t, inbox, strconv.Itoa(os.Getpid()), "s-1", "fig", `,"kind":"interactive","parkedJobId":"j1"`)
+	writeSession(t, inbox, strconv.Itoa(os.Getpid()), "s-1", "fig", `,"kind":"interactive","parkedJobId":"j1","tmux":"x:@1.%77"`)
 	writeSession(t, inbox, strconv.Itoa(sleep.Process.Pid), "j1-full", "fig", `,"kind":"bg","jobId":"j1"`)
-	if out := runAgyLib(t, "agy-msg", inbox, "pear", "", "fig", "hi"); !strings.Contains(out, "has no tmux pane") {
-		t.Fatalf("got %q, want a send to a session with no pane", out)
+	out := runAgyLibEnv(t, "agy-msg", inbox, "pear", "", []string{"TMUX=", "TMUX_TMPDIR=" + t.TempDir()}, "fig", "hi")
+	if !strings.Contains(out, "queued for fig (%77)") {
+		t.Fatalf("got %q, want a send to the interactive session's pane %%77", out)
 	}
 	if left, _ := filepath.Glob(filepath.Join(inbox, "fig", "*.msg")); len(left) != 1 {
 		t.Fatalf("queued %d messages, want 1", len(left))
