@@ -62,7 +62,8 @@ fi
 # status current, and the interactive session holds the pane.
 find_sessions() {
 	local p tp job parked f e
-	local -a claude=() parks=() jobs=()
+	local -a claude=() jobs=()
+	local -A parker_pane=()
 	found=()
 	for p in $(pgrep -x agy); do
 		[ "$(agy_name "$p")" = "$1" ] || continue
@@ -74,14 +75,12 @@ find_sessions() {
 		kill -0 "$p" 2>/dev/null || continue
 		claude+=("$p $tp $job $parked")
 		[ "$job" = - ] || jobs+=("$job")
-		[ "$parked" = - ] || parks+=("$parked=$tp")
+		[ "$parked" = - ] || parker_pane[$parked]=$tp
 	done
 	for e in "${claude[@]}"; do
 		read -r p tp job parked <<<"$e"
 		[ "$parked" != - ] && [[ " ${jobs[*]} " == *" $parked "* ]] && continue
-		for f in "${parks[@]}"; do
-			[ "${f%%=*}" = "$job" ] && tp=${f#*=}
-		done
+		tp=${parker_pane[$job]:-$tp}
 		[ "$tp" = - ] && tp=
 		found+=("claude $p ${tp##*.}")
 	done

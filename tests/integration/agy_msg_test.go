@@ -254,7 +254,7 @@ func TestAgyMsgCountsParkedJobOnce(t *testing.T) {
 	}
 	defer sleep.Process.Kill()
 	writeSession(t, inbox, strconv.Itoa(os.Getpid()), "s-1", "fig", `,"kind":"interactive","parkedJobId":"j1","tmux":"x:@1.%77"`)
-	writeSession(t, inbox, strconv.Itoa(sleep.Process.Pid), "j1-full", "fig", `,"kind":"bg","jobId":"j1"`)
+	writeSession(t, inbox, strconv.Itoa(sleep.Process.Pid), "j1-full", "fig", `,"kind":"bg","jobId":"j1","tmux":"x:@2.%88"`)
 	out := runAgyLibEnv(t, "agy-msg", inbox, "pear", "", []string{"TMUX=", "TMUX_TMPDIR=" + t.TempDir()}, "fig", "hi")
 	if !strings.Contains(out, "queued for fig (%77)") {
 		t.Fatalf("got %q, want a send to the interactive session's pane %%77", out)
