@@ -57,11 +57,13 @@ fi
 
 # find_sessions <name>: set found to every live session with that name: an agy process
 # or a Claude session in the registry, with a pane or not, since each one's hook
-# drains the inbox. A bg job that a live session has parked is that session, under
-# the same name, so it is not counted again.
+# drains the inbox. An interactive session that has parked a live bg job of the
+# same name is one session with it: the job runs the conversation and keeps its
+# status current, and the interactive session holds the pane.
 find_sessions() {
 	local p tp job parked f e
-	local -a claude=() parks=()
+	local -a claude=() jobs=()
+	local -A parker_pane=()
 	found=()
 	for p in $(pgrep -x agy); do
 		[ "$(agy_name "$p")" = "$1" ] || continue
@@ -71,12 +73,14 @@ find_sessions() {
 	for f in $(grep -lF "\"$1\"" "$sessions"/*.json 2>/dev/null); do
 		read -r p tp job parked < <(jq -r --arg n "$1" 'select(.name == $n) | "\(.pid) \(.tmux // "-") \(.jobId // "-") \(.parkedJobId // "-")"' "$f" 2>/dev/null) || continue
 		kill -0 "$p" 2>/dev/null || continue
-		claude+=("$p $tp $job")
-		[ "$parked" = - ] || parks+=("$parked")
+		claude+=("$p $tp $job $parked")
+		[ "$job" = - ] || jobs+=("$job")
+		[ "$parked" = - ] || parker_pane[$parked]=$tp
 	done
 	for e in "${claude[@]}"; do
-		read -r p tp job <<<"$e"
-		[ "$job" != - ] && [[ " ${parks[*]} " == *" $job "* ]] && continue
+		read -r p tp job parked <<<"$e"
+		[ "$parked" != - ] && [[ " ${jobs[*]} " == *" $parked "* ]] && continue
+		tp=${parker_pane[$job]:-$tp}
 		[ "$tp" = - ] && tp=
 		found+=("claude $p ${tp##*.}")
 	done
