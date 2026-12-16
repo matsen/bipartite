@@ -253,8 +253,8 @@ func TestAgyMsgCountsParkedJobOnce(t *testing.T) {
 	defer sleep.Process.Kill()
 	writeSession(t, inbox, strconv.Itoa(os.Getpid()), "s-1", "fig", `,"kind":"interactive","parkedJobId":"j1"`)
 	writeSession(t, inbox, strconv.Itoa(sleep.Process.Pid), "j1-full", "fig", `,"kind":"bg","jobId":"j1"`)
-	if code := agyMsgExitCode(t, inbox, "pear", "fig", "hi"); code != 0 {
-		t.Fatalf("exit code %d, want 0", code)
+	if out := runAgyLib(t, "agy-msg", inbox, "pear", "", "fig", "hi"); !strings.Contains(out, "has no tmux pane") {
+		t.Fatalf("got %q, want a send to a session with no pane", out)
 	}
 	if left, _ := filepath.Glob(filepath.Join(inbox, "fig", "*.msg")); len(left) != 1 {
 		t.Fatalf("queued %d messages, want 1", len(left))
