@@ -57,7 +57,7 @@ The API sends every author of some records, often those with a consortium author
 Entries with no useful metadata at all (no title, author, year, or DOI — typically Paperpile auto-stubs for unparsed web pages) are still skipped and counted under `skipped`.
 Pass `--strict` to revert to the old behavior of dropping any entry with a missing required field.
 
-The API lags the Paperpile library: a paper added minutes ago may not be served yet (on 12-17, papers added at 14:47 were still missing at 15:00). If the user names a paper the dry run does not list, ask for a JSON export and use the export route.
+The API lags the Paperpile library by an hour or more: on 12-17, a paper added at 13:27 still returned 404 at 14:54. If the user names a paper the dry run does not list, ask for a JSON export and use the export route.
 
 ### 2. Import
 
