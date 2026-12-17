@@ -1,18 +1,20 @@
 ---
 name: bip-lit-import
-description: Import new Paperpile papers into the bip library through the Paperpile API (or a JSON export), rebuild the database, and report.
+description: Import new Paperpile papers into the bip library from a JSON export (papers just added) or through the Paperpile API, which lags the library by an hour or more; rebuild the database and report.
 ---
 
 # Import Paperpile Library
 
-Import papers from Paperpile into the bip reference library. The default reads the Paperpile API, so no export file is needed.
+Import papers from Paperpile into the bip reference library, from a JSON export or through the Paperpile API.
+
+The API lags the Paperpile library by an hour or more, so it lacks papers the user has just added.
 
 ## Usage
 
 ```bash
-/bip-lit-import              # papers added in Paperpile since the last import, via the API
-/bip-lit-import --all        # the whole library via the API: refreshes edited entries too
-/bip-lit-import ~/path.json  # a Paperpile JSON export instead
+/bip-lit-import [~/path.json]  # a Paperpile JSON export, by default the newest in ~/Downloads: use it for papers just added
+/bip-lit-import --api          # papers added since the last import, via the API
+/bip-lit-import --all          # the whole library via the API: refreshes edited entries too
 ```
 
 ## Setup (once per machine)
@@ -49,7 +51,7 @@ bip import --from paperpile-api --dry-run --human           # or add --all
 bip import --format paperpile "<file>" --dry-run --human    # export route
 ```
 
-For the export route with no path given, take the newest `~/Downloads/Paperpile*.json` (else `~/Downloads/*.json`); if several match, ask the user which one.
+For the export route with no path given, take the newest `~/Downloads/Paperpile*.json` (else `~/Downloads/*.json`); if several match, ask the user which one; if none, ask the user for an export, or offer `--api` for papers added hours ago.
 
 Report the counts (new, updated, skipped, warnings) to the user.
 By default, entries missing required fields (title, author, published.year) are imported with sentinel placeholders (`[no title]`, `Unknown`, year `0`) and listed under `warnings` so they're not silently dropped — review the warning list and fix the affected Paperpile records when convenient. A sentinel never replaces a stored value on update.
@@ -57,7 +59,7 @@ The API sends every author of some records, often those with a consortium author
 Entries with no useful metadata at all (no title, author, year, or DOI — typically Paperpile auto-stubs for unparsed web pages) are still skipped and counted under `skipped`.
 Pass `--strict` to revert to the old behavior of dropping any entry with a missing required field.
 
-The API can lag the Paperpile library by an hour or more. If the user names a paper the dry run does not list, ask for a JSON export and use the export route.
+If the API dry run does not list a paper the user expects, the API has not caught up: ask for a JSON export and use the export route.
 
 ### 2. Import
 
