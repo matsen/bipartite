@@ -7,7 +7,7 @@ description: Import new Paperpile papers into the bip library from a JSON export
 
 Import papers from Paperpile into the bip reference library, from a JSON export or through the Paperpile API.
 
-The API lags the Paperpile library by an hour or more, so papers the user has just added are not in it yet. When the user asks to import papers they just added, use a JSON export. Use the API for papers added hours ago, and for `--all`, which refreshes edited entries.
+The API lags the Paperpile library by an hour or more, so it lacks papers the user has just added.
 
 ## Usage
 
@@ -51,7 +51,7 @@ bip import --from paperpile-api --dry-run --human           # or add --all
 bip import --format paperpile "<file>" --dry-run --human    # export route
 ```
 
-For the export route with no path given, take the newest `~/Downloads/Paperpile*.json` (else `~/Downloads/*.json`); if several match, ask the user which one.
+For the export route with no path given, take the newest `~/Downloads/Paperpile*.json` (else `~/Downloads/*.json`); if several match, ask the user which one; if none, ask the user for an export, or offer `--api` for papers added hours ago.
 
 Report the counts (new, updated, skipped, warnings) to the user.
 By default, entries missing required fields (title, author, published.year) are imported with sentinel placeholders (`[no title]`, `Unknown`, year `0`) and listed under `warnings` so they're not silently dropped — review the warning list and fix the affected Paperpile records when convenient. A sentinel never replaces a stored value on update.
