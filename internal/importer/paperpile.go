@@ -65,20 +65,26 @@ type PaperpileEntry struct {
 		Month FlexibleString `json:"month"`
 		Day   FlexibleString `json:"day"`
 	} `json:"published"`
-	Author []struct {
-		First string `json:"first"`
-		Last  string `json:"last"`
-		ORCID string `json:"orcid"`
-	} `json:"author"`
-	Attachments []struct {
-		ID         string `json:"_id"`
-		ArticlePDF int    `json:"article_pdf"` // 1 = main PDF, 0 = supplement
-		Filename   string `json:"filename"`
-	} `json:"attachments"`
-	Note         string   `json:"note"`
-	URL          []string `json:"url"`
-	LabelsNamed  []string `json:"labelsNamed"`
-	FoldersNamed []string `json:"foldersNamed"`
+	Author       []PaperpileAuthor     `json:"author"`
+	Attachments  []PaperpileAttachment `json:"attachments"`
+	Note         string                `json:"note"`
+	URL          []string              `json:"url"`
+	LabelsNamed  []string              `json:"labelsNamed"`
+	FoldersNamed []string              `json:"foldersNamed"`
+}
+
+// PaperpileAuthor is one author of a PaperpileEntry.
+type PaperpileAuthor struct {
+	First string `json:"first"`
+	Last  string `json:"last"`
+	ORCID string `json:"orcid"`
+}
+
+// PaperpileAttachment is one file attached to a PaperpileEntry.
+type PaperpileAttachment struct {
+	ID         string `json:"_id"`
+	ArticlePDF int    `json:"article_pdf"` // 1 = main PDF, 0 = supplement
+	Filename   string `json:"filename"`
 }
 
 // ImportWarning describes a non-fatal issue with an imported entry.
@@ -315,4 +321,41 @@ func urlWithoutDOI(entry PaperpileEntry) string {
 		return ""
 	}
 	return entry.URL[0]
+}
+
+// MergeImported merges an imported reference into the stored one with
+// reference.MergeUpdate, with two changes. It keeps the stored ID, since paper
+// notes and manuscript \cite keys use it and Paperpile gives a re-added paper
+// a new citekey. It drops the import's sentinels first, so a title or author
+// the import lacked does not replace one the stored reference has; the merged
+// reference carries IncompleteTag only if a sentinel survives.
+func MergeImported(existing, incoming reference.Reference) reference.Reference {
+	incoming.ID = existing.ID
+	if incoming.Title == UnknownTitle {
+		incoming.Title = ""
+	}
+	if len(incoming.Authors) == 1 && incoming.Authors[0] == (reference.Author{Last: UnknownAuthor}) {
+		incoming.Authors = nil
+	}
+	var tags []string
+	for _, t := range incoming.Tags {
+		if t != IncompleteTag {
+			tags = append(tags, t)
+		}
+	}
+	incoming.Tags = tags
+	out := reference.MergeUpdate(existing, incoming)
+	incomplete := out.Title == UnknownTitle || len(out.Authors) == 0 ||
+		(len(out.Authors) == 1 && out.Authors[0].Last == UnknownAuthor) || out.Published.Year == UnknownYear
+	tags = nil
+	for _, t := range out.Tags {
+		if t != IncompleteTag {
+			tags = append(tags, t)
+		}
+	}
+	if incomplete {
+		tags = append(tags, IncompleteTag)
+	}
+	out.Tags = tags
+	return out
 }

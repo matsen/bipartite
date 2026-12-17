@@ -1,9 +1,12 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/matsen/bipartite/internal/config"
+	"github.com/matsen/bipartite/internal/importer"
 	"github.com/matsen/bipartite/internal/reference"
 	"github.com/matsen/bipartite/internal/storage"
 )
@@ -209,5 +212,39 @@ func TestPersistImports_PreservesPostImportFields(t *testing.T) {
 	}
 	if r.Title != "Foo (Paperpile re-export)" {
 		t.Errorf("Title should update from incoming: %q", r.Title)
+	}
+}
+
+func TestLocatePDFsKeepsOnlyGuessesThatExist(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("BIP_PDF_ROOT", root)
+	found := "All Papers/S/Snoek 2012 - Practical.pdf"
+	if err := os.MkdirAll(filepath.Join(root, "All Papers/S"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, found), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	pdf := []importer.APIFile{{Primary: true}}
+	apiRefs := map[string]importer.APIReference{
+		"u1": {Author: []importer.APIAuthor{{Family: "Snoek"}}, Published: "2012", Title: "Practical", Files: pdf},
+		"u2": {Author: []importer.APIAuthor{{Family: "Absent"}}, Published: "2012", Title: "Nowhere", Files: pdf},
+		"u3": {Author: []importer.APIAuthor{{Family: "Snoek"}}, Published: "2012", Title: "Practical", Files: pdf},
+	}
+	persisted := []reference.Reference{{ID: "stored", PDFPath: "All Papers/S/kept.pdf"}}
+	actions := []storage.RefWithAction{
+		{Ref: reference.Reference{Source: reference.ImportSource{ID: "u1"}}, Action: "new"},
+		{Ref: reference.Reference{Source: reference.ImportSource{ID: "u2"}}, Action: "new"},
+		{Ref: reference.Reference{Source: reference.ImportSource{ID: "u3"}}, Action: "update", ExistingIdx: 0},
+	}
+	locatePDFs(&config.Config{}, apiRefs, persisted, actions)
+	if got := actions[0].Ref.PDFPath; got != found {
+		t.Errorf("new ref with a file: PDFPath = %q, want %q", got, found)
+	}
+	if got := actions[1].Ref.PDFPath; got != "" {
+		t.Errorf("new ref without a file: PDFPath = %q, want empty", got)
+	}
+	if got := actions[2].Ref.PDFPath; got != "" {
+		t.Errorf("update of a ref with a stored path: PDFPath = %q, want empty so the merge keeps it", got)
 	}
 }

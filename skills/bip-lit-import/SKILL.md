@@ -1,18 +1,33 @@
 ---
 name: bip-lit-import
-description: Import Paperpile JSON export into bip library, rebuild database, and clean up.
+description: Import new Paperpile papers into the bip library through the Paperpile API (or a JSON export), rebuild the database, and report.
 ---
 
 # Import Paperpile Library
 
-Import a Paperpile JSON export from `~/Downloads/` into the bip reference library.
+Import papers from Paperpile into the bip reference library. The default reads the Paperpile API, so no export file is needed.
 
 ## Usage
 
 ```bash
-/bip-lit-import              # Auto-detect latest Paperpile JSON in ~/Downloads
-/bip-lit-import ~/path.json  # Explicit file path
+/bip-lit-import              # papers added in Paperpile since the last import, via the API
+/bip-lit-import --all        # the whole library via the API: refreshes edited entries too
+/bip-lit-import ~/path.json  # a Paperpile JSON export instead
 ```
+
+## Setup (once per machine)
+
+The API route needs a Paperpile API key. If `bip import --from paperpile-api` exits with "no Paperpile API key", walk the user through this:
+
+1. The account must be in Paperpile's API beta: https://paperpile.com/h/agent-plugins-mcp-beta/
+2. The user creates an API key with `read` scope in https://paperpile.com/settings/my-account. A read key can import; nothing here writes to Paperpile.
+3. The user adds one line to `~/.config/bip/secrets.env`, in their own editor so the key stays out of the transcript:
+
+   ```
+   BIP_PAPERPILE_API_KEY=<key>
+   ```
+
+Never print `secrets.env`. The API allows 200 requests a minute per account, shared by every key, session, and the Paperpile MCP server; a full import takes about 90.
 
 ## Workflow
 
@@ -25,53 +40,54 @@ go version -m "$(command -v bip)" | grep -E 'vcs\.(revision|modified)'
 git ls-remote https://github.com/matsen/bipartite refs/heads/main | cut -f1
 ```
 
-### 1. Find the export file
-
-If no path argument given, look for `~/Downloads/Paperpile*.json` or `~/Downloads/*.json`:
-
-```bash
-ls -lt ~/Downloads/Paperpile*.json 2>/dev/null || ls -lt ~/Downloads/*.json
-```
-
-If multiple files match, ask the user which one.
-
-### 2. Dry-run import
+### 1. Dry-run import
 
 Always dry-run first to show what will change:
 
 ```bash
-bip import --format paperpile "<file>" --dry-run --human
+bip import --from paperpile-api --dry-run --human           # or add --all
+bip import --format paperpile "<file>" --dry-run --human    # export route
 ```
 
+For the export route with no path given, take the newest `~/Downloads/Paperpile*.json` (else `~/Downloads/*.json`); if several match, ask the user which one.
+
 Report the counts (new, updated, skipped, warnings) to the user.
-By default, entries missing required fields (title, author, published.year) are imported with sentinel placeholders (`[no title]`, `Unknown`, year `0`) and listed under `warnings` so they're not silently dropped — review the warning list and fix the affected Paperpile records when convenient.
+By default, entries missing required fields (title, author, published.year) are imported with sentinel placeholders (`[no title]`, `Unknown`, year `0`) and listed under `warnings` so they're not silently dropped — review the warning list and fix the affected Paperpile records when convenient. A sentinel never replaces a stored value on update.
+The API sends every author of some records, often those with a consortium author, with no name; such an author list is ignored, so the warnings list these papers with "author" defaulted.
 Entries with no useful metadata at all (no title, author, year, or DOI — typically Paperpile auto-stubs for unparsed web pages) are still skipped and counted under `skipped`.
 Pass `--strict` to revert to the old behavior of dropping any entry with a missing required field.
 
-### 3. Import
+A paper the user just added may take a while to appear in the API. If a paper they name is missing, look it up with `bip import --from paperpile-api --dry-run` again later rather than reporting it gone.
+
+### 2. Import
 
 ```bash
-bip import --format paperpile "<file>" --human
+bip import --from paperpile-api --human                     # or add --all
+bip import --format paperpile "<file>" --human              # export route
 ```
 
-### 4. Rebuild database
+An update keeps the stored bip ID, so paper notes and `\cite` keys survive a citekey change in Paperpile. The API gives no Drive path for a PDF: for a new paper bip guesses Paperpile's file name and keeps it only if the file exists under the PDF root.
+
+### 3. Rebuild database
 
 ```bash
 bip rebuild --human
 ```
 
-### 5. Delete the export file
+### 4. Delete the export file
+
+Export route only:
 
 ```bash
 rm "<file>"
 ```
 
-### 6. Report
+### 5. Report
 
-Summarize: new refs added, total count, file deleted.
+Summarize: new refs added (by ID), total count, and the deleted file on the export route.
 Notes from Paperpile are preserved and searchable via `bip search`.
 
-### 7. Recommend cleanup if warnings fired
+### 6. Recommend cleanup if warnings fired
 
 If the import reported a non-zero `warnings` count, recommend the cleanup query so the user can fix the upstream Paperpile records when convenient:
 
