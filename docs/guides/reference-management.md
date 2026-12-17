@@ -7,9 +7,11 @@ Bipartite replaces GUI reference managers with a CLI that both humans and agents
 Start from the [nexus-template](https://github.com/matsen/nexus-template), then configure and import:
 
 ```bash
-bip import --format paperpile ~/Downloads/export.json
+bip import --from paperpile-api    # papers added since the last import
 bip rebuild
 ```
+
+The API route needs a Paperpile API key with `read` scope, set as `BIP_PAPERPILE_API_KEY` in `~/.config/bip/secrets.env`; `/bip-lit-import` describes the setup. `--all` re-reads the whole library, which also brings in edits to older entries. Without a key, import a Paperpile JSON export instead: `bip import --format paperpile ~/Downloads/export.json`.
 
 ### PDFs
 

@@ -178,6 +178,17 @@ func GetASTAAPIKey() string {
 	return firstEnvOrConfig(ASTAAPIKeyEnvVars, configValue)
 }
 
+// PaperpileAPIKeyEnvVars lists the environment variables consulted by
+// GetPaperpileAPIKey.
+var PaperpileAPIKeyEnvVars = []string{"BIP_PAPERPILE_API_KEY"}
+
+// GetPaperpileAPIKey returns the Paperpile API key that
+// `bip import --from paperpile-api` uses: $BIP_PAPERPILE_API_KEY, then the
+// same name in ~/.config/bip/secrets.env. config.yml has no field for it.
+func GetPaperpileAPIKey() string {
+	return firstEnvOrConfig(PaperpileAPIKeyEnvVars, "")
+}
+
 // GitHubTokenEnvVars lists the environment variables consulted by
 // GetGitHubToken, in precedence order. BIP_GITHUB_TOKEN is the
 // recommended bip-specific name; GITHUB_TOKEN and GH_TOKEN are honored

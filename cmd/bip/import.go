@@ -2,7 +2,9 @@ package main
 
 import (
 	"fmt"
+	"net/http"
 	"os"
+	"path/filepath"
 
 	"github.com/matsen/bipartite/internal/config"
 	"github.com/matsen/bipartite/internal/importer"
@@ -14,30 +16,37 @@ import (
 
 var (
 	importFormat string
+	importFrom   string
+	importAll    bool
 	importDryRun bool
 	importStrict bool
 )
 
 func init() {
-	importCmd.Flags().StringVar(&importFormat, "format", "", "Import format (paperpile)")
+	importCmd.Flags().StringVar(&importFormat, "format", "", "Import file format (paperpile)")
+	importCmd.Flags().StringVar(&importFrom, "from", "", "Import from a service instead of a file (paperpile-api)")
+	importCmd.Flags().BoolVar(&importAll, "all", false, "With --from: fetch the whole library, not only the newest additions")
 	importCmd.Flags().BoolVar(&importDryRun, "dry-run", false, "Show what would be imported without writing")
 	importCmd.Flags().BoolVar(&importStrict, "strict", false, "Drop entries with missing required fields (title, author, year) instead of filling sentinels")
-	importCmd.MarkFlagRequired("format")
 	rootCmd.AddCommand(importCmd)
 }
 
 var importCmd = &cobra.Command{
-	Use:   "import <file>",
-	Short: "Import references from an external format",
-	Long: `Import references from an external format.
+	Use:   "import [file]",
+	Short: "Import references from Paperpile",
+	Long: `Import references from Paperpile, through its API or from a JSON export.
 
 Usage:
-  bip import --format paperpile export.json
-  bip import --format paperpile export.json --dry-run
+  bip import --from paperpile-api              # papers added since the last import
+  bip import --from paperpile-api --all        # the whole library
+  bip import --format paperpile export.json    # a Paperpile JSON export
 
-Supported formats:
-  paperpile  - Paperpile JSON export`,
-	Args: cobra.ExactArgs(1),
+--from paperpile-api reads the key from $BIP_PAPERPILE_API_KEY or
+~/.config/bip/secrets.env. Without --all it reads the newest pages until one
+holds only papers already imported. The API gives no Drive path for a PDF, so
+for a new paper bip guesses Paperpile's file name and keeps it only if the file
+exists under the PDF root.`,
+	Args: cobra.MaximumNArgs(1),
 	RunE: runImport,
 }
 
@@ -78,14 +87,6 @@ type importStats struct {
 func runImport(cmd *cobra.Command, args []string) error {
 	repoRoot := mustFindRepository()
 
-	// Validate format
-	if importFormat != "paperpile" {
-		exitWithError(ExitError, "unknown format: %s", importFormat)
-	}
-
-	// Parse input file
-	newRefs, warnings, parseErrors := parseImportFile(args[0])
-
 	// Load existing references
 	refsPath := config.RefsPath(repoRoot)
 	persistedRefs, err := storage.ReadAll(refsPath)
@@ -93,8 +94,34 @@ func runImport(cmd *cobra.Command, args []string) error {
 		exitWithError(ExitDataError, "reading existing refs: %v", err)
 	}
 
+	var newRefs []reference.Reference
+	var warnings []importer.ImportWarning
+	var parseErrors []error
+	var apiRefs map[string]importer.APIReference
+	switch {
+	case importFrom != "":
+		if importFrom != "paperpile-api" {
+			exitWithError(ExitError, "unknown --from: %s (want paperpile-api)", importFrom)
+		}
+		if len(args) > 0 || importFormat != "" {
+			exitWithError(ExitError, "--from takes no file and no --format")
+		}
+		newRefs, warnings, parseErrors, apiRefs = fetchPaperpileAPI(persistedRefs)
+	case importFormat != "paperpile":
+		exitWithError(ExitError, "give --from paperpile-api, or --format paperpile and a file")
+	case len(args) != 1:
+		exitWithError(ExitError, "--format paperpile needs a file")
+	case importAll:
+		exitWithError(ExitError, "--all needs --from paperpile-api")
+	default:
+		newRefs, warnings, parseErrors = parseImportFile(args[0])
+	}
+
 	// Process imports and classify each reference
 	stats, details, resultRefs := processImports(newRefs, persistedRefs)
+	if apiRefs != nil {
+		locatePDFs(mustLoadConfig(repoRoot), apiRefs, persistedRefs, resultRefs)
+	}
 
 	// Add parse errors to skipped count
 	errStrs := errorsToStrings(parseErrors)
@@ -147,6 +174,72 @@ func parseImportFile(path string) ([]reference.Reference, []importer.ImportWarni
 	return newRefs, warnings, parseErrors
 }
 
+// fetchPaperpileAPI reads references from the Paperpile API: the newest pages
+// until one holds only papers already imported, or every page with --all. It
+// also returns the fetched records by Paperpile ID, for locatePDFs.
+func fetchPaperpileAPI(persistedRefs []reference.Reference) ([]reference.Reference, []importer.ImportWarning, []error, map[string]importer.APIReference) {
+	key := config.GetPaperpileAPIKey()
+	if key == "" {
+		exitWithError(ExitConfigError, "no Paperpile API key: set BIP_PAPERPILE_API_KEY in ~/.config/bip/secrets.env (see /bip-lit-import)")
+	}
+	known := make(map[string]bool)
+	for _, r := range persistedRefs {
+		if r.Source.Type == "paperpile" {
+			known[r.Source.ID] = true
+		}
+	}
+	client := &http.Client{Timeout: importer.PaperpileAPITimeout}
+	fetched, err := importer.FetchPaperpileAPI(client, importer.PaperpileAPIBaseURL, key, stopWhenAllKnown(known, importAll))
+	if err != nil {
+		exitWithError(ExitError, "%v", err)
+	}
+	byID := make(map[string]importer.APIReference, len(fetched))
+	for _, r := range fetched {
+		byID[r.ID] = r
+	}
+	refs, warnings, errs := importer.ParsePaperpileAPI(fetched, importStrict)
+	return refs, warnings, errs, byID
+}
+
+// stopWhenAllKnown returns the paging stop rule: stop after a page that holds
+// only papers already imported, or never with all.
+func stopWhenAllKnown(known map[string]bool, all bool) func([]importer.APIReference) bool {
+	return func(page []importer.APIReference) bool {
+		if all {
+			return false
+		}
+		for _, r := range page {
+			if !known[r.ID] {
+				return false
+			}
+		}
+		return true
+	}
+}
+
+// locatePDFs sets PDFPath on each imported reference that has no PDF path yet,
+// new or stored, when the file Paperpile most likely wrote exists under the
+// PDF root. Without a PDF root it does nothing.
+func locatePDFs(cfg *config.Config, apiRefs map[string]importer.APIReference, persistedRefs []reference.Reference, actions []storage.RefWithAction) {
+	root := cfg.ResolvedPDFRoot()
+	if root == "" {
+		return
+	}
+	root = config.ExpandPath(root)
+	for i, a := range actions {
+		if a.Ref.PDFPath != "" || (a.Action == "update" && persistedRefs[a.ExistingIdx].PDFPath != "") {
+			continue
+		}
+		guess := importer.GuessPDFPath(apiRefs[a.Ref.Source.ID])
+		if guess == "" {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(root, guess)); err == nil {
+			actions[i].Ref.PDFPath = guess
+		}
+	}
+}
+
 // processImports classifies each reference and builds the action list.
 func processImports(newRefs, persistedRefs []reference.Reference) (importStats, []ImportDetail, []storage.RefWithAction) {
 	// Build a working set that includes both persisted refs AND in-progress imports.
@@ -174,6 +267,7 @@ func processImports(newRefs, persistedRefs []reference.Reference) (importStats, 
 			if action.existingIdx < len(persistedRefs) {
 				resultRefs = append(resultRefs, storage.RefWithAction{Ref: newRef, Action: "update", ExistingIdx: action.existingIdx})
 				stats.updated++
+				newRef.ID = persistedRefs[action.existingIdx].ID // the merge keeps the stored ID
 			} else {
 				// DOI/ID match within batch - skip as duplicate
 				stats.skipped++
@@ -326,7 +420,7 @@ func classifyImport(existing []reference.Reference, newRef reference.Reference) 
 }
 
 // persistImports writes the import results to the refs file. Updates use
-// reference.MergeUpdate to preserve fields the importer didn't populate
+// importer.MergeImported to preserve fields the importer didn't populate
 // (notably PMCID/PMID/ArXivID/S2ID from `bip ncbi backfill` and `bip s2`),
 // rather than wholesale-replacing the existing entry.
 func persistImports(path string, existing []reference.Reference, actions []storage.RefWithAction) error {
@@ -335,7 +429,7 @@ func persistImports(path string, existing []reference.Reference, actions []stora
 
 	for _, a := range actions {
 		if a.Action == "update" {
-			newRefs[a.ExistingIdx] = reference.MergeUpdate(newRefs[a.ExistingIdx], a.Ref)
+			newRefs[a.ExistingIdx] = importer.MergeImported(newRefs[a.ExistingIdx], a.Ref)
 		}
 	}
 
