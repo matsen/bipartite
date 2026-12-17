@@ -111,6 +111,8 @@ func runImport(cmd *cobra.Command, args []string) error {
 		exitWithError(ExitError, "give --from paperpile-api, or --format paperpile and a file")
 	case len(args) != 1:
 		exitWithError(ExitError, "--format paperpile needs a file")
+	case importAll:
+		exitWithError(ExitError, "--all needs --from paperpile-api")
 	default:
 		newRefs, warnings, parseErrors = parseImportFile(args[0])
 	}
@@ -186,18 +188,8 @@ func fetchPaperpileAPI(persistedRefs []reference.Reference) ([]reference.Referen
 			known[r.Source.ID] = true
 		}
 	}
-	stop := func(page []importer.APIReference) bool {
-		if importAll {
-			return false
-		}
-		for _, r := range page {
-			if !known[r.ID] {
-				return false
-			}
-		}
-		return true
-	}
-	fetched, err := importer.FetchPaperpileAPI(http.DefaultClient, importer.PaperpileAPIBaseURL, key, stop)
+	client := &http.Client{Timeout: importer.PaperpileAPITimeout}
+	fetched, err := importer.FetchPaperpileAPI(client, importer.PaperpileAPIBaseURL, key, stopWhenAllKnown(known, importAll))
 	if err != nil {
 		exitWithError(ExitError, "%v", err)
 	}
@@ -207,6 +199,22 @@ func fetchPaperpileAPI(persistedRefs []reference.Reference) ([]reference.Referen
 	}
 	refs, warnings, errs := importer.ParsePaperpileAPI(fetched, importStrict)
 	return refs, warnings, errs, byID
+}
+
+// stopWhenAllKnown returns the paging stop rule: stop after a page that holds
+// only papers already imported, or never with all.
+func stopWhenAllKnown(known map[string]bool, all bool) func([]importer.APIReference) bool {
+	return func(page []importer.APIReference) bool {
+		if all {
+			return false
+		}
+		for _, r := range page {
+			if !known[r.ID] {
+				return false
+			}
+		}
+		return true
+	}
 }
 
 // locatePDFs sets PDFPath on each imported reference that has no PDF path yet,
@@ -259,6 +267,7 @@ func processImports(newRefs, persistedRefs []reference.Reference) (importStats, 
 			if action.existingIdx < len(persistedRefs) {
 				resultRefs = append(resultRefs, storage.RefWithAction{Ref: newRef, Action: "update", ExistingIdx: action.existingIdx})
 				stats.updated++
+				newRef.ID = persistedRefs[action.existingIdx].ID // the merge keeps the stored ID
 			} else {
 				// DOI/ID match within batch - skip as duplicate
 				stats.skipped++

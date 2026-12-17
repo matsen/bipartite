@@ -337,25 +337,23 @@ func MergeImported(existing, incoming reference.Reference) reference.Reference {
 	if len(incoming.Authors) == 1 && incoming.Authors[0] == (reference.Author{Last: UnknownAuthor}) {
 		incoming.Authors = nil
 	}
-	var tags []string
-	for _, t := range incoming.Tags {
-		if t != IncompleteTag {
-			tags = append(tags, t)
-		}
-	}
-	incoming.Tags = tags
+	incoming.Tags = withoutTag(incoming.Tags, IncompleteTag)
 	out := reference.MergeUpdate(existing, incoming)
-	incomplete := out.Title == UnknownTitle || len(out.Authors) == 0 ||
-		(len(out.Authors) == 1 && out.Authors[0].Last == UnknownAuthor) || out.Published.Year == UnknownYear
-	tags = nil
-	for _, t := range out.Tags {
-		if t != IncompleteTag {
-			tags = append(tags, t)
+	out.Tags = withoutTag(out.Tags, IncompleteTag)
+	if out.Title == UnknownTitle || len(out.Authors) == 0 ||
+		(len(out.Authors) == 1 && out.Authors[0].Last == UnknownAuthor) || out.Published.Year == UnknownYear {
+		out.Tags = append(out.Tags, IncompleteTag)
+	}
+	return out
+}
+
+// withoutTag returns tags with every copy of tag removed.
+func withoutTag(tags []string, tag string) []string {
+	var out []string
+	for _, t := range tags {
+		if t != tag {
+			out = append(out, t)
 		}
 	}
-	if incomplete {
-		tags = append(tags, IncompleteTag)
-	}
-	out.Tags = tags
 	return out
 }

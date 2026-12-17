@@ -248,3 +248,24 @@ func TestLocatePDFsKeepsOnlyGuessesThatExist(t *testing.T) {
 		t.Errorf("update of a ref with a stored path: PDFPath = %q, want empty so the merge keeps it", got)
 	}
 }
+
+func TestStopWhenAllKnown(t *testing.T) {
+	known := map[string]bool{"a": true, "b": true}
+	page := func(ids ...string) []importer.APIReference {
+		var p []importer.APIReference
+		for _, id := range ids {
+			p = append(p, importer.APIReference{ID: id})
+		}
+		return p
+	}
+	stop := stopWhenAllKnown(known, false)
+	if stop(page("x", "y")) || stop(page("a", "x")) {
+		t.Error("stopped on a page with an unknown paper")
+	}
+	if !stop(page("a", "b")) {
+		t.Error("did not stop on a page of known papers")
+	}
+	if stopWhenAllKnown(known, true)(page("a", "b")) {
+		t.Error("--all stopped early")
+	}
+}

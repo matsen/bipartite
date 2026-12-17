@@ -125,6 +125,8 @@ func TestGuessPDFPath(t *testing.T) {
 			"All Papers/C/Castañeda-García et al. 2020 - Specificity and mutagenesis bias of the m ... alternative mismatch repair analyzed by mutation accumulation studies.pdf"},
 		{"no PDF", APIReference{Author: []APIAuthor{{Family: "A"}}, Published: "2020", Title: "T"}, ""},
 		{"no named author", APIReference{Author: []APIAuthor{{Name: ""}}, Published: "2020", Title: "T", Files: pdf}, ""},
+		{"name that cleans to nothing", APIReference{Author: []APIAuthor{{Family: "?"}}, Published: "2020", Title: "T", Files: pdf}, ""},
+		{"no year", APIReference{Author: []APIAuthor{{Family: "A"}}, Title: "T", Files: pdf}, ""},
 	}
 	for _, tt := range tests {
 		if got := GuessPDFPath(tt.ref); got != tt.want {

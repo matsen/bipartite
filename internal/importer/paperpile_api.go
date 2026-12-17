@@ -16,6 +16,9 @@ import (
 // PaperpileAPIBaseURL is the Paperpile REST API root.
 const PaperpileAPIBaseURL = "https://api.paperpile.com/v1"
 
+// PaperpileAPITimeout bounds each API request, so a stalled connection fails.
+const PaperpileAPITimeout = 60 * time.Second
+
 // paperpileAPIPageSize is the largest page the API accepts.
 const paperpileAPIPageSize = 100
 
@@ -236,6 +239,10 @@ func GuessPDFPath(r APIReference) string {
 		who += " et al."
 	}
 	year, _, _ := strings.Cut(r.Published, "-")
+	initial := []rune(pdfNameClean(who))
+	if year == "" || len(initial) == 0 {
+		return ""
+	}
 	prefix := who + " " + year + " - "
 	title := []rune(pdfNameClean(r.Title))
 	name := prefix + string(title)
@@ -243,8 +250,7 @@ func GuessPDFPath(r APIReference) string {
 		head := max(pdfNameMax-len([]rune(prefix))-len(" ... ")-pdfNameTail, 0)
 		name = prefix + string(title[:min(head, len(title))]) + " ... " + string(title[max(len(title)-pdfNameTail, 0):])
 	}
-	initial := strings.ToUpper(string([]rune(pdfNameClean(who))[:1]))
-	return "All Papers/" + initial + "/" + pdfNameClean(name) + ".pdf"
+	return "All Papers/" + strings.ToUpper(string(initial[:1])) + "/" + pdfNameClean(name) + ".pdf"
 }
 
 // pdfNameClean applies the character replacements Paperpile makes in a file
