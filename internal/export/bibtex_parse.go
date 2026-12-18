@@ -95,3 +95,103 @@ func AppendToBibFile(path, content string) error {
 	_, err = file.WriteString("\n" + content)
 	return err
 }
+
+// RefreshTitles rewrites the title field of each entry in content whose key
+// title knows, to the protected title title returns, when the file's title is
+// the library's title up to braces and spacing. It changes nothing else, so a
+// hand-curated entry keeps its type and fields. A title whose words differ from
+// the library's was edited by hand, and is kept and listed in edited. It
+// returns the new content, the keys it rewrote, and the keys it kept.
+func RefreshTitles(content string, title func(key string) (raw, protected string, ok bool)) (out string, rewrote, edited []string) {
+	var b strings.Builder
+	rest := content
+	for {
+		loc := bibEntryStart.FindStringSubmatchIndex(rest)
+		if loc == nil {
+			b.WriteString(rest)
+			return b.String(), rewrote, edited
+		}
+		key := strings.TrimSpace(rest[loc[4]:loc[5]])
+		open := strings.IndexByte(rest[loc[0]:], '{') + loc[0]
+		end := matchingBrace(rest, open)
+		if end < 0 {
+			b.WriteString(rest)
+			return b.String(), rewrote, edited
+		}
+		entry := rest[loc[0] : end+1]
+		if raw, protected, ok := title(key); ok {
+			if vStart, vEnd, found := titleValue(entry); found {
+				current := entry[vStart:vEnd]
+				switch {
+				case normalizeTitle(current) != normalizeTitle(raw):
+					edited = append(edited, key)
+				case current != "{"+protected+"}":
+					entry = entry[:vStart] + "{" + protected + "}" + entry[vEnd:]
+					rewrote = append(rewrote, key)
+				}
+			}
+		}
+		b.WriteString(rest[:loc[0]])
+		b.WriteString(entry)
+		rest = rest[end+1:]
+	}
+}
+
+// titleRe finds the title field (not booktitle) at the start of a line.
+var titleRe = regexp.MustCompile(`(?im)^[ \t]*title[ \t]*=[ \t]*`)
+
+// titleValue returns the span of the title field's value in entry, delimiters
+// included: a {...} group or a "..." string.
+func titleValue(entry string) (start, end int, ok bool) {
+	loc := titleRe.FindStringIndex(entry)
+	if loc == nil || loc[1] >= len(entry) {
+		return 0, 0, false
+	}
+	start = loc[1]
+	switch entry[start] {
+	case '{':
+		if e := matchingBrace(entry, start); e >= 0 {
+			return start, e + 1, true
+		}
+	case '"':
+		for i := start + 1; i < len(entry); i++ {
+			if entry[i] == '\\' {
+				i++
+			} else if entry[i] == '"' {
+				return start, i + 1, true
+			}
+		}
+	}
+	return 0, 0, false
+}
+
+// normalizeTitle drops braces, quotes and LaTeX ties, and collapses spacing, so
+// two titles compare equal when only their protection differs.
+func normalizeTitle(t string) string {
+	t = strings.NewReplacer("{", "", "}", "", `"`, "", "~", " ").Replace(t)
+	return strings.Join(strings.Fields(t), " ")
+}
+
+// bibEntryStart matches "@type{key," at the start of a line; group 1 is the
+// type and group 2 the key.
+var bibEntryStart = regexp.MustCompile(`(?m)^[ \t]*@(\w+)[ \t]*\{[ \t]*([^,\s{}]+)[ \t]*,`)
+
+// matchingBrace returns the index of the brace that closes the one at open,
+// or -1 if it is never closed.
+func matchingBrace(s string, open int) int {
+	depth := 0
+	for i := open; i < len(s); i++ {
+		switch s[i] {
+		case '\\':
+			i++
+		case '{':
+			depth++
+		case '}':
+			depth--
+			if depth == 0 {
+				return i
+			}
+		}
+	}
+	return -1
+}

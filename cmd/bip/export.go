@@ -13,15 +13,17 @@ import (
 )
 
 var (
-	exportBibtex bool
-	exportKeys   string
-	exportAppend string
+	exportBibtex  bool
+	exportKeys    string
+	exportAppend  string
+	exportRefresh string
 )
 
 func init() {
 	exportCmd.Flags().BoolVar(&exportBibtex, "bibtex", false, "Export to BibTeX format")
 	exportCmd.Flags().StringVar(&exportKeys, "keys", "", "Export only specified IDs (comma-separated) [deprecated: use positional args]")
 	exportCmd.Flags().StringVar(&exportAppend, "append", "", "Append to existing .bib file (with deduplication)")
+	exportCmd.Flags().StringVar(&exportRefresh, "refresh", "", "Re-protect the titles of an existing .bib file's entries that are in the library; other fields are kept")
 	rootCmd.AddCommand(exportCmd)
 }
 
@@ -32,13 +34,18 @@ var exportCmd = &cobra.Command{
 
 Without IDs, exports all papers. With IDs, exports only specified papers.
 Use --append to add to an existing .bib file with automatic deduplication.
+Use --refresh to rewrite, in place, the title of each entry of a .bib file
+whose key is in the library, with the braces that keep proper nouns and
+acronyms capitalized. Only the title field changes, and only when its words
+match the library's title; a title edited by hand is kept and listed.
 
 Examples:
   bip export --bibtex
   bip export --bibtex Smith2024-ab Lee2024-cd
   bip export --bibtex --keys Ahn2026-rs,Gao2026-gi  # deprecated
   bip export --bibtex > refs.bib
-  bip export --bibtex --append refs.bib Smith2024-ab`,
+  bip export --bibtex --append refs.bib Smith2024-ab
+  bip export --bibtex --refresh main.bib`,
 	RunE: runExport,
 }
 
@@ -50,6 +57,13 @@ func runExport(cmd *cobra.Command, args []string) error {
 	repoRoot := mustFindRepository()
 	db := mustOpenDatabase(repoRoot)
 	defer db.Close()
+
+	if exportRefresh != "" {
+		if len(args) > 0 || exportKeys != "" || exportAppend != "" {
+			exitWithError(ExitError, "--refresh takes no IDs and no --append: it rewrites the titles already in the file")
+		}
+		return runExportRefresh(db, exportRefresh)
+	}
 
 	var refs []reference.Reference
 	var err error
@@ -194,4 +208,56 @@ func runExportAppend(refs []reference.Reference, outputPath string, lex *export.
 	}
 
 	return nil
+}
+
+// RefreshResult reports what bip export --refresh rewrote.
+type RefreshResult struct {
+	Rewrote    []string `json:"rewrote"`
+	Edited     []string `json:"kept_hand_edited"`
+	OutputPath string   `json:"output_path"`
+}
+
+func runExportRefresh(db *storage.DB, path string) error {
+	absPath, err := filepath.Abs(path)
+	if err != nil {
+		exitWithError(ExitError, "resolving path: %v", err)
+	}
+	data, err := os.ReadFile(absPath)
+	if err != nil {
+		exitWithError(ExitError, "cannot read file: %s", path)
+	}
+	lex := titleLexicon(db, nil, false)
+	var refs []reference.Reference
+	title := func(key string) (string, string, bool) {
+		ref, err := db.GetByID(key)
+		if err != nil {
+			exitWithError(ExitError, "getting reference %s: %v", key, err)
+		}
+		if ref == nil {
+			return "", "", false
+		}
+		refs = append(refs, *ref)
+		return ref.Title, export.ProtectTitle(ref.Title, lex), true
+	}
+	out, rewrote, edited := export.RefreshTitles(string(data), title)
+	warnAllCapsTitles(refs)
+	if err := os.WriteFile(absPath, []byte(out), 0o644); err != nil {
+		exitWithError(ExitError, "cannot write to file: %s", path)
+	}
+	if !humanOutput {
+		return outputJSON(RefreshResult{Rewrote: nonNil(rewrote), Edited: nonNil(edited), OutputPath: absPath})
+	}
+	fmt.Printf("Rewrote %d titles in %s\n", len(rewrote), absPath)
+	if len(edited) > 0 {
+		fmt.Printf("Kept %d titles edited by hand: %s\n", len(edited), strings.Join(edited, ", "))
+	}
+	return nil
+}
+
+// nonNil returns s, or an empty slice for nil, so JSON shows [] not null.
+func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
 }

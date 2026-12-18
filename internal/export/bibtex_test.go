@@ -1,6 +1,7 @@
 package export
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -105,7 +106,7 @@ func TestDetermineEntryType(t *testing.T) {
 		{"International Conference on Machine Learning", "inproceedings"},
 		{"Workshop on AI Safety", "inproceedings"},
 		{"Symposium on Theory of Computing", "inproceedings"},
-		{"", "article"}, // Default
+		{"", "misc"}, // No venue: @article would lack its required journal
 	}
 
 	for _, tt := range tests {
@@ -297,12 +298,14 @@ func TestToBibTeXList(t *testing.T) {
 		{
 			ID:        "First2026",
 			Title:     "First Paper",
+			Venue:     "Nature",
 			Authors:   []reference.Author{{First: "A", Last: "B"}},
 			Published: reference.PublicationDate{Year: 2026},
 		},
 		{
 			ID:        "Second2026",
 			Title:     "Second Paper",
+			Venue:     "Science",
 			Authors:   []reference.Author{{First: "C", Last: "D"}},
 			Published: reference.PublicationDate{Year: 2025},
 		},
@@ -378,5 +381,54 @@ func TestSuspectPages(t *testing.T) {
 				t.Errorf("SuspectPages(Pages=%q, Volume=%q) = %v, want %v", tt.pages, tt.vol, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestRefreshTitles(t *testing.T) {
+	content := `% a comment
+@string{jcb = "J. Comput. Biol."}
+@inproceedings{Hand2021-aa,
+  title = {The {Lean}~4 Theorem Prover},
+  booktitle = {CADE 28},
+}
+@article{Stale2022-bb,
+  author = {Ye, Cheng},
+  title = {matOptimize: a method for SARS-CoV-2},
+  journal = {Bioinformatics},
+}
+@ARTICLE{Quoted2023-cc,
+  title = "A {Bayesian} view",
+  booktitle = {Not the title},
+}
+@article{Unknown2024-dd,
+  title = {left alone},
+}
+`
+	lib := map[string][2]string{
+		"Hand2021-aa":   {"The Lean 4 theorem prover", "The {Lean} 4 theorem prover"},
+		"Stale2022-bb":  {"matOptimize: a method for SARS-CoV-2", "{matOptimize}: a method for {SARS-CoV-2}"},
+		"Quoted2023-cc": {"A Bayesian view", "A {Bayesian} view"},
+	}
+	title := func(key string) (string, string, bool) {
+		t, ok := lib[key]
+		return t[0], t[1], ok
+	}
+	got, rewrote, edited := RefreshTitles(content, title)
+
+	want := strings.Replace(content, "title = {matOptimize: a method for SARS-CoV-2}", "title = {{matOptimize}: a method for {SARS-CoV-2}}", 1)
+	want = strings.Replace(want, `title = "A {Bayesian} view"`, "title = {A {Bayesian} view}", 1)
+	if got != want {
+		t.Errorf("RefreshTitles content:\n%s\nwant:\n%s", got, want)
+	}
+	if !reflect.DeepEqual(rewrote, []string{"Stale2022-bb", "Quoted2023-cc"}) {
+		t.Errorf("rewrote = %v", rewrote)
+	}
+	if !reflect.DeepEqual(edited, []string{"Hand2021-aa"}) {
+		t.Errorf("edited = %v, want the hand-edited title kept", edited)
+	}
+
+	again, rewroteAgain, _ := RefreshTitles(got, title)
+	if again != got || len(rewroteAgain) != 0 {
+		t.Errorf("a second refresh changed %v", rewroteAgain)
 	}
 }
