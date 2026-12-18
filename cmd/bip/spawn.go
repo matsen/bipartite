@@ -55,7 +55,7 @@ func init() {
 	spawnCmd.Flags().StringVar(&spawnPromptFile, "prompt-file", "", "Read prompt from file (avoids shell expansion issues)")
 	spawnCmd.Flags().StringVar(&spawnDir, "dir", "", "Working directory override (default: from sources.yml)")
 	spawnCmd.Flags().StringVar(&spawnName, "name", "", "Tmux window name override (default: repo#N)")
-	spawnCmd.Flags().StringVar(&spawnModel, "model", "", "Model to pass to the agent launcher (default: unspecified)")
+	spawnCmd.Flags().StringVar(&spawnModel, "model", "", "Model to pass to the agent launcher (default: opus for claude, unspecified for agy)")
 	spawnCmd.Flags().StringVar(&spawnAgent, "agent", "", "Agent runner for spawned session: claude, agy (default: claude)")
 	spawnCmd.Flags().BoolVar(&spawnForce, "force", false, "Spawn even if a live tmux pane already occupies the target directory")
 	spawnCmd.Flags().BoolVar(&spawnIgnoreHold, "ignore-hold", false, "Spawn even if a conductor holds the slot (<clone root>/.holds/<slot>)")

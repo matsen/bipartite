@@ -340,15 +340,20 @@ func trustAgyWorkspace(settingsPath, dir string) error {
 	return os.Rename(tmp.Name(), settingsPath)
 }
 
+// DefaultClaudeModel is the model a spawned claude runs when none is given.
+// It is set here, not left to ~/.claude/settings.json, because the user's own
+// windows may default to a smaller model while spawned agents run Opus.
+const DefaultClaudeModel = "opus"
+
 // buildClaudeInvocation returns the shell command that launches claude, with
-// --model injected only when model is non-empty. windowName is always passed
-// via --name so the claude session is addressable by ListAgents/SendMessage
+// --model set to DefaultClaudeModel when model is empty. windowName is always
+// passed via --name so the claude session is addressable by ListAgents/SendMessage
 // under the same name as its tmux window, instead of a default that gives
 // every worker sharing a clone root the same unhelpful prefix.
 func buildClaudeInvocation(model, windowName string) string {
 	escapedName := strings.ReplaceAll(windowName, "'", `'\''`)
 	if model == "" {
-		return fmt.Sprintf(`claude --dangerously-skip-permissions --name '%s' "$prompt"`, escapedName)
+		model = DefaultClaudeModel
 	}
 	escapedModel := strings.ReplaceAll(model, "'", `'\''`)
 	return fmt.Sprintf(`claude --dangerously-skip-permissions --model '%s' --name '%s' "$prompt"`, escapedModel, escapedName)
