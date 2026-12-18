@@ -92,6 +92,7 @@ The list stays in nexus, not in the repos: a lead is part of the user's own setu
 Sessions in those repos send it project questions, cross-repo contracts and blockers, where they would otherwise go to staff.
 Staff keeps the site: the one `rulings.md`, global compute caps, projects without a lead, and paging the user. Its `interfaces.md` points to the lead's record for the lead's project.
 The lead takes each question that needs the user to staff, and each user ruling of general reach it hears, quoted with its link.
+A lead keeps a status dashboard beside its window: a markdown file of what is active, next and recently landed, shown with `skills/lib/glow-pane <file>`. glow reloads the file only when it is edited in place, and its pager clips long lines, so keep bullets short.
 
 ## Staff: adjudication
 
