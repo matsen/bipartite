@@ -189,6 +189,17 @@ func GetPaperpileAPIKey() string {
 	return firstEnvOrConfig(PaperpileAPIKeyEnvVars, "")
 }
 
+// PaperpileWriteAPIKeyEnvVars lists the environment variables consulted by
+// GetPaperpileWriteAPIKey.
+var PaperpileWriteAPIKeyEnvVars = []string{"BIP_PAPERPILE_WRITE_API_KEY"}
+
+// GetPaperpileWriteAPIKey returns the Paperpile API key with write scope that
+// `bip paperpile folder` uses: $BIP_PAPERPILE_WRITE_API_KEY, then the same
+// name in ~/.config/bip/secrets.env.
+func GetPaperpileWriteAPIKey() string {
+	return firstEnvOrConfig(PaperpileWriteAPIKeyEnvVars, "")
+}
+
 // GitHubTokenEnvVars lists the environment variables consulted by
 // GetGitHubToken, in precedence order. BIP_GITHUB_TOKEN is the
 // recommended bip-specific name; GITHUB_TOKEN and GH_TOKEN are honored

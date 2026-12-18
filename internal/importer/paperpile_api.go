@@ -1,7 +1,9 @@
 package importer
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,6 +14,9 @@ import (
 
 	"github.com/matsen/bipartite/internal/reference"
 )
+
+// ErrPaperpileNotFound is returned when the API answers 404.
+var ErrPaperpileNotFound = errors.New("paperpile API: not found")
 
 // PaperpileAPIBaseURL is the Paperpile REST API root.
 const PaperpileAPIBaseURL = "https://api.paperpile.com/v1"
@@ -114,17 +119,33 @@ func FetchPaperpileAPI(client *http.Client, baseURL, key string, stop func(page 
 
 // getPaperpileJSON GETs one URL into out, waiting out a 429 as Retry-After asks.
 func getPaperpileJSON(client *http.Client, u, key string, out any) error {
+	return doPaperpileJSON(client, http.MethodGet, u, key, nil, out)
+}
+
+// doPaperpileJSON sends one API request with an optional JSON body, retries on
+// a rate limit, and decodes the response into out unless out is nil.
+func doPaperpileJSON(client *http.Client, method, u, key string, body any, out any) error {
+	var payload []byte
+	if body != nil {
+		var err error
+		if payload, err = json.Marshal(body); err != nil {
+			return err
+		}
+	}
 	for attempt := 0; ; attempt++ {
-		req, err := http.NewRequest(http.MethodGet, u, nil)
+		req, err := http.NewRequest(method, u, bytes.NewReader(payload))
 		if err != nil {
 			return err
 		}
 		req.Header.Set("Authorization", "Bearer "+key)
+		if body != nil {
+			req.Header.Set("Content-Type", "application/json")
+		}
 		resp, err := client.Do(req)
 		if err != nil {
 			return fmt.Errorf("paperpile API: %w", err)
 		}
-		body, err := io.ReadAll(resp.Body)
+		respBody, err := io.ReadAll(resp.Body)
 		resp.Body.Close()
 		if err != nil {
 			return fmt.Errorf("paperpile API: reading response: %w", err)
@@ -134,10 +155,16 @@ func getPaperpileJSON(client *http.Client, u, key string, out any) error {
 			time.Sleep(time.Duration(max(wait, 1)) * time.Second)
 			continue
 		}
-		if resp.StatusCode != http.StatusOK {
-			return fmt.Errorf("paperpile API: HTTP %d: %.200s", resp.StatusCode, body)
+		if resp.StatusCode == http.StatusNotFound {
+			return fmt.Errorf("%w: %s", ErrPaperpileNotFound, u)
 		}
-		return json.Unmarshal(body, out)
+		if resp.StatusCode/100 != 2 {
+			return fmt.Errorf("paperpile API: HTTP %d: %.200s", resp.StatusCode, respBody)
+		}
+		if out == nil {
+			return nil
+		}
+		return json.Unmarshal(respBody, out)
 	}
 }
 

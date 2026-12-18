@@ -22,12 +22,14 @@ The API lags the Paperpile library by an hour or more, so it lacks papers the us
 The API route needs a Paperpile API key. If `bip import --from paperpile-api` exits with "no Paperpile API key", walk the user through this:
 
 1. The account must be in Paperpile's API beta: https://paperpile.com/h/agent-plugins-mcp-beta/
-2. The user creates an API key with `read` scope in https://paperpile.com/settings/my-account. A read key can import; nothing here writes to Paperpile.
+2. The user creates an API key with `read` scope in https://paperpile.com/settings/my-account. A read key can import.
 3. The user adds one line to `~/.config/bip/secrets.env`, in their own editor so the key stays out of the transcript:
 
    ```
    BIP_PAPERPILE_API_KEY=<key>
    ```
+
+`bip paperpile folder` (see `/bip-ms`) writes to Paperpile, so it needs a second key with write scope, on a line `BIP_PAPERPILE_WRITE_API_KEY=<key>`.
 
 Never print `secrets.env`. The API allows 200 requests a minute per account, shared by every key, session, and the Paperpile MCP server; a full import takes about 90.
 

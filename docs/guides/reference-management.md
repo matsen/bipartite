@@ -14,6 +14,8 @@ bip rebuild
 
 The API lags the Paperpile library by an hour or more, so import papers you just added from a JSON export. The API route needs a Paperpile API key with `read` scope, set as `BIP_PAPERPILE_API_KEY` in `~/.config/bip/secrets.env`; `/bip-lit-import` describes the setup. `--all` re-reads the whole library, which also brings in edits to older entries.
 
+In a manuscript's directory, `bip paperpile folder` files every paper the manuscript cites into a Paperpile folder named after the directory without `-tex`, creating the folder if needed. It needs a key with write scope as `BIP_PAPERPILE_WRITE_API_KEY`.
+
 ### PDFs
 
 `bip open` and the `/bip-lit` skills read PDFs from a local copy of the `Paperpile` folder in Google Drive, where Paperpile stores its PDFs. Make that folder visible on each machine:

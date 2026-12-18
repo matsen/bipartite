@@ -24,6 +24,7 @@ type Paper struct {
 	Malformed []Tag // %PROV[ with no whitespace before it
 	RenderPin string
 	Renders   []string // paths passed to \render
+	Cites     []string // citation keys, in first-use order, without repeats
 	Files     []string // scanned files, relative to the paper directory
 }
 
@@ -32,19 +33,22 @@ var (
 	renderpinRe = regexp.MustCompile(`\\newcommand\{\\renderpin\}\{([^}]*)\}`)
 	renderRe    = regexp.MustCompile(`\\render\{([^}]*)\}`)
 	tagRe       = regexp.MustCompile(`%PROV\[([^\]]*)\]`)
+	// citeRe matches \cite, \citep, \citet, \nocite, \parencite and the like,
+	// with optional * and [..] arguments; group 1 is the key list.
+	citeRe = regexp.MustCompile(`\\[a-zA-Z]*[cC]ite[a-zA-Z]*\*?(?:\[[^\]]*\])*\{([^}]*)\}`)
 )
 
 // ScanPaper reads main (relative to dir) and every file it \inputs.
 func ScanPaper(dir, main string) (*Paper, error) {
 	p := &Paper{}
 	seen := map[string]bool{}
-	if err := p.scan(dir, main, seen); err != nil {
+	if err := p.scan(dir, main, seen, map[string]bool{}); err != nil {
 		return nil, err
 	}
 	return p, nil
 }
 
-func (p *Paper) scan(dir, rel string, seen map[string]bool) error {
+func (p *Paper) scan(dir, rel string, seen, cited map[string]bool) error {
 	if seen[rel] {
 		return nil
 	}
@@ -66,6 +70,15 @@ func (p *Paper) scan(dir, rel string, seen map[string]bool) error {
 		for _, m := range renderRe.FindAllStringSubmatch(body, -1) {
 			p.Renders = append(p.Renders, m[1])
 		}
+		for _, m := range citeRe.FindAllStringSubmatch(body, -1) {
+			for _, key := range strings.Split(m[1], ",") {
+				key = strings.TrimSpace(key)
+				if key != "" && key != "*" && !cited[key] {
+					cited[key] = true
+					p.Cites = append(p.Cites, key)
+				}
+			}
+		}
 		for _, loc := range tagRe.FindAllStringSubmatchIndex(line, -1) {
 			if loc[0] > 0 && line[loc[0]-1] == '\\' {
 				continue // \%PROV is text, not a tag
@@ -83,7 +96,7 @@ func (p *Paper) scan(dir, rel string, seen map[string]bool) error {
 				child += ".tex"
 			}
 			child = filepath.Join(filepath.Dir(rel), child)
-			if err := p.scan(dir, child, seen); err != nil {
+			if err := p.scan(dir, child, seen, cited); err != nil {
 				return fmt.Errorf("%s:%d: \\input: %w", rel, i+1, err)
 			}
 		}
