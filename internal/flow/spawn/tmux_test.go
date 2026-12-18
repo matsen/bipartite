@@ -153,16 +153,16 @@ func TestBuildClaudeInvocation(t *testing.T) {
 		want       string
 	}{
 		{
-			name:       "empty model passes --name only",
+			name:       "empty model runs the default model",
 			model:      "",
 			windowName: "bipartite#281",
-			want:       `claude --dangerously-skip-permissions --name 'bipartite#281' "$prompt"`,
+			want:       `claude --dangerously-skip-permissions --model 'opus' --name 'bipartite#281' "$prompt"`,
 		},
 		{
 			name:       "model is passed through as --model, alongside --name",
-			model:      "opus",
+			model:      "sonnet",
 			windowName: "bipartite#281",
-			want:       `claude --dangerously-skip-permissions --model 'opus' --name 'bipartite#281' "$prompt"`,
+			want:       `claude --dangerously-skip-permissions --model 'sonnet' --name 'bipartite#281' "$prompt"`,
 		},
 		{
 			name:       "single quotes in windowName and model are escaped",
