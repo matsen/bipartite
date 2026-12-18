@@ -1,7 +1,7 @@
 package export
 
 import (
-	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -385,50 +385,49 @@ func TestSuspectPages(t *testing.T) {
 }
 
 func TestRefreshTitles(t *testing.T) {
-	content := `% a comment
-@string{jcb = "J. Comput. Biol."}
-@inproceedings{Hand2021-aa,
-  title = {The {Lean}~4 Theorem Prover},
-  booktitle = {CADE 28},
-}
-@article{Stale2022-bb,
-  author = {Ye, Cheng},
-  title = {matOptimize: a method for SARS-CoV-2},
-  journal = {Bioinformatics},
-}
-@ARTICLE{Quoted2023-cc,
-  title = "A {Bayesian} view",
-  booktitle = {Not the title},
-}
-@article{Unknown2024-dd,
-  title = {left alone},
-}
-`
-	lib := map[string][2]string{
-		"Hand2021-aa":   {"The Lean 4 theorem prover", "The {Lean} 4 theorem prover"},
-		"Stale2022-bb":  {"matOptimize: a method for SARS-CoV-2", "{matOptimize}: a method for {SARS-CoV-2}"},
-		"Quoted2023-cc": {"A Bayesian view", "A {Bayesian} view"},
+	lib := map[string]string{ // key -> protected title, as ToBibTeX writes it
+		"K": "{matOptimize}: a method for {SARS-CoV-2}",
+		"L": "The {Lean} 4 theorem prover",
+		"A": "Genes \\& {DNA}",
 	}
-	title := func(key string) (string, string, bool) {
-		t, ok := lib[key]
-		return t[0], t[1], ok
+	lookup := func(key string) (string, bool) { p, ok := lib[key]; return p, ok }
+	entry := func(key, title string) string {
+		return "@article{" + key + ",\n  booktitle = {Proceedings},\n  title = " + title + ",\n  journal = {J},\n}\n"
 	}
-	got, rewrote, edited := RefreshTitles(content, title)
+	tests := []struct {
+		name, key, title, want string
+		rewrote, edited        []string
+	}{
+		{"stale title gains braces", "K", "{matOptimize: a method for SARS-CoV-2}", "{{matOptimize}: a method for {SARS-CoV-2}}", []string{"K"}, []string{}},
+		{"quoted title", "K", `"matOptimize: a method for SARS-CoV-2"`, "{{matOptimize}: a method for {SARS-CoV-2}}", []string{"K"}, []string{}},
+		{"escaped character matches", "A", "{Genes \\& DNA}", "{Genes \\& {DNA}}", []string{"A"}, []string{}},
+		{"already current", "K", "{{matOptimize}: a method for {SARS-CoV-2}}", "{{matOptimize}: a method for {SARS-CoV-2}}", []string{}, []string{}},
+		{"tie kept", "L", "{The {Lean}~4 theorem prover}", "{The {Lean}~4 theorem prover}", []string{}, []string{"L"}},
+		{"case differs: hand edit kept", "L", "{The Lean 4 Theorem Prover}", "{The Lean 4 Theorem Prover}", []string{}, []string{"L"}},
+		{"extra braces kept", "K", "{{matOptimize: a method for SARS-CoV-2}}", "{{matOptimize: a method for SARS-CoV-2}}", []string{}, []string{"K"}},
+		{"unknown key untouched", "X", "{left alone}", "{left alone}", []string{}, []string{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			content := "% comment\n@string{jcb = \"J\"}\n" + entry(tt.key, tt.title)
+			got, rewrote, edited, err := RefreshTitles(content, lookup)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := "% comment\n@string{jcb = \"J\"}\n" + entry(tt.key, tt.want)
+			if got != want {
+				t.Errorf("got:\n%s\nwant:\n%s", got, want)
+			}
+			if !slices.Equal(rewrote, tt.rewrote) || !slices.Equal(edited, tt.edited) {
+				t.Errorf("rewrote = %v, edited = %v; want %v, %v", rewrote, edited, tt.rewrote, tt.edited)
+			}
+		})
+	}
+}
 
-	want := strings.Replace(content, "title = {matOptimize: a method for SARS-CoV-2}", "title = {{matOptimize}: a method for {SARS-CoV-2}}", 1)
-	want = strings.Replace(want, `title = "A {Bayesian} view"`, "title = {A {Bayesian} view}", 1)
-	if got != want {
-		t.Errorf("RefreshTitles content:\n%s\nwant:\n%s", got, want)
-	}
-	if !reflect.DeepEqual(rewrote, []string{"Stale2022-bb", "Quoted2023-cc"}) {
-		t.Errorf("rewrote = %v", rewrote)
-	}
-	if !reflect.DeepEqual(edited, []string{"Hand2021-aa"}) {
-		t.Errorf("edited = %v, want the hand-edited title kept", edited)
-	}
-
-	again, rewroteAgain, _ := RefreshTitles(got, title)
-	if again != got || len(rewroteAgain) != 0 {
-		t.Errorf("a second refresh changed %v", rewroteAgain)
+func TestRefreshTitlesUnclosedEntryIsAnError(t *testing.T) {
+	content := "@article{F,\n  url = {C:\\dir\\},\n  title = {x},\n}\n@article{G,\n  title = {y},\n"
+	if _, _, _, err := RefreshTitles(content, func(string) (string, bool) { return "y", true }); err == nil {
+		t.Error("want an error for an entry that never closes")
 	}
 }

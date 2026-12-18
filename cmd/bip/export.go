@@ -210,11 +210,11 @@ func runExportAppend(refs []reference.Reference, outputPath string, lex *export.
 	return nil
 }
 
-// RefreshResult reports what bip export --refresh rewrote.
-type RefreshResult struct {
-	Rewrote    []string `json:"rewrote"`
-	Edited     []string `json:"kept_hand_edited"`
-	OutputPath string   `json:"output_path"`
+// refreshResult reports what bip export --refresh rewrote.
+type refreshResult struct {
+	Rewrote        []string `json:"rewrote"`
+	KeptHandEdited []string `json:"kept_hand_edited"`
+	OutputPath     string   `json:"output_path"`
 }
 
 func runExportRefresh(db *storage.DB, path string) error {
@@ -224,40 +224,31 @@ func runExportRefresh(db *storage.DB, path string) error {
 	}
 	data, err := os.ReadFile(absPath)
 	if err != nil {
-		exitWithError(ExitError, "cannot read file: %s", path)
+		exitWithError(ExitError, "cannot read file: %s: %v", path, err)
 	}
 	lex := titleLexicon(db, nil, false)
-	var refs []reference.Reference
-	title := func(key string) (string, string, bool) {
+	lookup := func(key string) (string, bool) {
 		ref, err := db.GetByID(key)
-		if err != nil {
-			exitWithError(ExitError, "getting reference %s: %v", key, err)
+		if err != nil || ref == nil {
+			return "", false
 		}
-		if ref == nil {
-			return "", "", false
-		}
-		refs = append(refs, *ref)
-		return ref.Title, export.ProtectTitle(ref.Title, lex), true
+		return export.ProtectTitle(ref.Title, lex), true
 	}
-	out, rewrote, edited := export.RefreshTitles(string(data), title)
-	warnAllCapsTitles(refs)
-	if err := os.WriteFile(absPath, []byte(out), 0o644); err != nil {
-		exitWithError(ExitError, "cannot write to file: %s", path)
+	out, rewrote, edited, err := export.RefreshTitles(string(data), lookup)
+	if err != nil {
+		exitWithError(ExitDataError, "%s: %v; nothing written", path, err)
+	}
+	if out != string(data) {
+		if err := os.WriteFile(absPath, []byte(out), 0o644); err != nil {
+			exitWithError(ExitError, "cannot write to file: %s: %v", path, err)
+		}
 	}
 	if !humanOutput {
-		return outputJSON(RefreshResult{Rewrote: nonNil(rewrote), Edited: nonNil(edited), OutputPath: absPath})
+		return outputJSON(refreshResult{Rewrote: rewrote, KeptHandEdited: edited, OutputPath: absPath})
 	}
 	fmt.Printf("Rewrote %d titles in %s\n", len(rewrote), absPath)
 	if len(edited) > 0 {
 		fmt.Printf("Kept %d titles edited by hand: %s\n", len(edited), strings.Join(edited, ", "))
 	}
 	return nil
-}
-
-// nonNil returns s, or an empty slice for nil, so JSON shows [] not null.
-func nonNil(s []string) []string {
-	if s == nil {
-		return []string{}
-	}
-	return s
 }
