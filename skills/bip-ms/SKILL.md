@@ -232,6 +232,11 @@ To make or update the paper's Paperpile folder, run `bip paperpile folder --dry-
 The folder is named after the directory without `-tex`, and the command only adds papers to it.
 A key listed as not in the library or not from Paperpile has no Paperpile entry bip knows of: the user adds it to Paperpile, `/bip-lit-import` brings it in, and a rerun files it.
 
+## Bibliography titles
+
+When the PDF lowercases a proper noun or acronym in a title (Bayesian → bayesian), run `bip export --bibtex --refresh <bib>`, where `<bib>` is the file `\bibliography` names, and show the user the git diff.
+It changes only titles that match the library. Fix a title it lists as edited by hand in the bib. Fix a word that is lowercase in the library itself (steiner) in Paperpile, then import and refresh again.
+
 ## Remote server awareness
 
 Results and data live on remote servers (orca/ermine).

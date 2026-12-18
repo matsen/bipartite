@@ -122,6 +122,12 @@ func determineEntryType(ref reference.Reference) string {
 		return "inproceedings"
 	}
 
+	// No venue: @article requires a journal, and BibTeX warns without one.
+	// @misc requires nothing, so a book or report with no venue still builds.
+	if venue == "" {
+		return "misc"
+	}
+
 	// Default to article
 	return "article"
 }

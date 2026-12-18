@@ -1,6 +1,7 @@
 package export
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -105,7 +106,7 @@ func TestDetermineEntryType(t *testing.T) {
 		{"International Conference on Machine Learning", "inproceedings"},
 		{"Workshop on AI Safety", "inproceedings"},
 		{"Symposium on Theory of Computing", "inproceedings"},
-		{"", "article"}, // Default
+		{"", "misc"}, // No venue: @article would lack its required journal
 	}
 
 	for _, tt := range tests {
@@ -297,12 +298,14 @@ func TestToBibTeXList(t *testing.T) {
 		{
 			ID:        "First2026",
 			Title:     "First Paper",
+			Venue:     "Nature",
 			Authors:   []reference.Author{{First: "A", Last: "B"}},
 			Published: reference.PublicationDate{Year: 2026},
 		},
 		{
 			ID:        "Second2026",
 			Title:     "Second Paper",
+			Venue:     "Science",
 			Authors:   []reference.Author{{First: "C", Last: "D"}},
 			Published: reference.PublicationDate{Year: 2025},
 		},
@@ -378,5 +381,53 @@ func TestSuspectPages(t *testing.T) {
 				t.Errorf("SuspectPages(Pages=%q, Volume=%q) = %v, want %v", tt.pages, tt.vol, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestRefreshTitles(t *testing.T) {
+	lib := map[string]string{ // key -> protected title, as ToBibTeX writes it
+		"K": "{matOptimize}: a method for {SARS-CoV-2}",
+		"L": "The {Lean} 4 theorem prover",
+		"A": "Genes \\& {DNA}",
+	}
+	lookup := func(key string) (string, bool) { p, ok := lib[key]; return p, ok }
+	entry := func(key, title string) string {
+		return "@article{" + key + ",\n  booktitle = {Proceedings},\n  title = " + title + ",\n  journal = {J},\n}\n"
+	}
+	tests := []struct {
+		name, key, title, want string
+		rewrote, edited        []string
+	}{
+		{"stale title gains braces", "K", "{matOptimize: a method for SARS-CoV-2}", "{{matOptimize}: a method for {SARS-CoV-2}}", []string{"K"}, []string{}},
+		{"quoted title", "K", `"matOptimize: a method for SARS-CoV-2"`, "{{matOptimize}: a method for {SARS-CoV-2}}", []string{"K"}, []string{}},
+		{"escaped character matches", "A", "{Genes \\& DNA}", "{Genes \\& {DNA}}", []string{"A"}, []string{}},
+		{"already current", "K", "{{matOptimize}: a method for {SARS-CoV-2}}", "{{matOptimize}: a method for {SARS-CoV-2}}", []string{}, []string{}},
+		{"tie kept", "L", "{The {Lean}~4 theorem prover}", "{The {Lean}~4 theorem prover}", []string{}, []string{"L"}},
+		{"case differs: hand edit kept", "L", "{The Lean 4 Theorem Prover}", "{The Lean 4 Theorem Prover}", []string{}, []string{"L"}},
+		{"extra braces kept", "K", "{{matOptimize: a method for SARS-CoV-2}}", "{{matOptimize: a method for SARS-CoV-2}}", []string{}, []string{"K"}},
+		{"unknown key untouched", "X", "{left alone}", "{left alone}", []string{}, []string{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			content := "% comment\n@string{jcb = \"J\"}\n" + entry(tt.key, tt.title)
+			got, rewrote, edited, err := RefreshTitles(content, lookup)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := "% comment\n@string{jcb = \"J\"}\n" + entry(tt.key, tt.want)
+			if got != want {
+				t.Errorf("got:\n%s\nwant:\n%s", got, want)
+			}
+			if !slices.Equal(rewrote, tt.rewrote) || !slices.Equal(edited, tt.edited) {
+				t.Errorf("rewrote = %v, edited = %v; want %v, %v", rewrote, edited, tt.rewrote, tt.edited)
+			}
+		})
+	}
+}
+
+func TestRefreshTitlesUnclosedEntryIsAnError(t *testing.T) {
+	content := "@article{F,\n  url = {C:\\dir\\},\n  title = {x},\n}\n@article{G,\n  title = {y},\n"
+	if _, _, _, err := RefreshTitles(content, func(string) (string, bool) { return "y", true }); err == nil {
+		t.Error("want an error for an entry that never closes")
 	}
 }
