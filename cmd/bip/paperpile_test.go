@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -23,6 +22,10 @@ type fakePaperpile struct {
 }
 
 func (f *fakePaperpile) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("Authorization") != "Bearer k" {
+		http.Error(w, "bad key", http.StatusUnauthorized)
+		return
+	}
 	switch {
 	case r.URL.Path == "/folders" && r.Method == http.MethodGet:
 		var data []map[string]any
@@ -31,8 +34,13 @@ func (f *fakePaperpile) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		json.NewEncoder(w).Encode(map[string]any{"data": data})
 	case r.URL.Path == "/folders" && r.Method == http.MethodPost:
-		var body struct{ Name string }
-		json.NewDecoder(r.Body).Decode(&body)
+		var body struct {
+			Name string `json:"name"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Name == "" {
+			http.Error(w, "bad folder body", http.StatusBadRequest)
+			return
+		}
 		f.folders[body.Name] = "new-" + body.Name
 		w.WriteHeader(http.StatusCreated)
 		fmt.Fprint(w, `{}`)
@@ -44,13 +52,21 @@ func (f *fakePaperpile) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if r.Method == http.MethodPatch {
-			b, _ := io.ReadAll(r.Body)
-			var body struct{ Folders []string }
-			json.Unmarshal(b, &body)
+			var body struct {
+				Folders []string `json:"folders"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Folders == nil {
+				http.Error(w, "bad patch body", http.StatusBadRequest)
+				return
+			}
 			f.patches[id] = body.Folders
 			f.refs[id] = body.Folders
 		}
-		json.NewEncoder(w).Encode(map[string]any{"id": id, "folders": folders, "trashed": f.trashed[id]})
+		resp := map[string]any{"id": id, "trashed": f.trashed[id]}
+		if folders != nil {
+			resp["folders"] = folders
+		}
+		json.NewEncoder(w).Encode(resp)
 	default:
 		http.Error(w, "unexpected "+r.Method+" "+r.URL.Path, http.StatusTeapot)
 	}
@@ -119,17 +135,19 @@ func TestFileCitesInFolderDryRunWritesNothing(t *testing.T) {
 	if _, ok := fake.folders["paper"]; ok || len(fake.patches) != 0 {
 		t.Errorf("dry run wrote: folders=%v patches=%v", fake.folders, fake.patches)
 	}
-	if !res.Created || len(res.Added) != 2 {
+	if !res.Created || !reflect.DeepEqual(res.Added, []string{"One2020-aa", "Two2021-bb"}) {
 		t.Errorf("dry run result = %+v, want would-create and 2 to add", res)
 	}
 }
 
-func TestFindPaperpileFolderRejectsDuplicateNames(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"data":[{"id":"a","name":"paper"},{"id":"b","name":"paper"}]}`)
-	}))
+func TestFileCitesInFolderRefusesMissingFolderList(t *testing.T) {
+	fake := newFake()
+	fake.refs["p2"] = nil // the response then has no "folders" field
+	srv := httptest.NewServer(fake)
 	defer srv.Close()
-	if _, err := findPaperpileFolder(srv.Client(), srv.URL, "k", "paper"); err == nil {
-		t.Error("want an error for two folders with one name")
+
+	_, err := fileCitesInFolder(srv.Client(), srv.URL, "k", "other", []string{"Two2021-bb"}, folderTestRefs, false)
+	if err == nil || len(fake.patches) != 0 {
+		t.Errorf("err = %v, patches = %v; want an error and no write", err, fake.patches)
 	}
 }

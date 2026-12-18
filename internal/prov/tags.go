@@ -33,9 +33,11 @@ var (
 	renderpinRe = regexp.MustCompile(`\\newcommand\{\\renderpin\}\{([^}]*)\}`)
 	renderRe    = regexp.MustCompile(`\\render\{([^}]*)\}`)
 	tagRe       = regexp.MustCompile(`%PROV\[([^\]]*)\]`)
-	// citeRe matches \cite, \citep, \citet, \nocite, \parencite and the like,
-	// with optional * and [..] arguments; group 1 is the key list.
-	citeRe = regexp.MustCompile(`\\[a-zA-Z]*[cC]ite[a-zA-Z]*\*?(?:\[[^\]]*\])*\{([^}]*)\}`)
+	// citeRe matches the natbib and biblatex citation commands (\cite, \citep,
+	// \citet, \citealp, \citeauthor, \nocite, \parencite, \textcite, ...) with
+	// optional * and [..] arguments, but not \citestyle and the like; group 1 is
+	// the key list.
+	citeRe = regexp.MustCompile(`\\(?:[Nn]o|[Pp]aren|[Tt]ext|[Aa]uto|[Ff]oot|[Ff]ull|[Ss]mart|[Ss]uper)?[cC]ite(?:[pt]|al[pt]|author|year|yearpar|num|title|url)?\*?(?:\[[^\]]*\])*\{([^}]*)\}`)
 )
 
 // ScanPaper reads main (relative to dir) and every file it \inputs.
@@ -62,22 +64,18 @@ func (p *Paper) scan(dir, rel string, seen, cited map[string]bool) error {
 	for i := range lines {
 		lines[i] = strings.TrimRight(lines[i], "\r")
 	}
+	bodies := make([]string, len(lines))
 	for i, line := range lines {
-		body := line[:commentStart(line)]
+		bodies[i] = line[:commentStart(line)]
+	}
+	p.addCites(strings.Join(bodies, "\n"), cited)
+	for i, line := range lines {
+		body := bodies[i]
 		if m := renderpinRe.FindStringSubmatch(body); m != nil {
 			p.RenderPin = m[1]
 		}
 		for _, m := range renderRe.FindAllStringSubmatch(body, -1) {
 			p.Renders = append(p.Renders, m[1])
-		}
-		for _, m := range citeRe.FindAllStringSubmatch(body, -1) {
-			for _, key := range strings.Split(m[1], ",") {
-				key = strings.TrimSpace(key)
-				if key != "" && key != "*" && !cited[key] {
-					cited[key] = true
-					p.Cites = append(p.Cites, key)
-				}
-			}
 		}
 		for _, loc := range tagRe.FindAllStringSubmatchIndex(line, -1) {
 			if loc[0] > 0 && line[loc[0]-1] == '\\' {
@@ -102,6 +100,23 @@ func (p *Paper) scan(dir, rel string, seen, cited map[string]bool) error {
 		}
 	}
 	return nil
+}
+
+// addCites appends the keys cited in text, a file with its comments removed,
+// skipping keys already in cited. A whole file is matched at once because a
+// key list can run onto the next line. \nocite{*} and macro arguments (#1)
+// are not keys.
+func (p *Paper) addCites(text string, cited map[string]bool) {
+	for _, m := range citeRe.FindAllStringSubmatch(text, -1) {
+		for _, key := range strings.Split(m[1], ",") {
+			key = strings.TrimSpace(key)
+			if key == "" || key == "*" || strings.Contains(key, "#") || cited[key] {
+				continue
+			}
+			cited[key] = true
+			p.Cites = append(p.Cites, key)
+		}
+	}
 }
 
 // paragraph returns the prose of the lines around lines[i], up to the

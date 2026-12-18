@@ -17,13 +17,11 @@ import (
 )
 
 var (
-	paperpileFolderName   string
 	paperpileFolderMain   string
 	paperpileFolderDryRun bool
 )
 
 func init() {
-	paperpileFolderCmd.Flags().StringVar(&paperpileFolderName, "name", "", "Folder name (default: the paper directory's name without -tex)")
 	paperpileFolderCmd.Flags().StringVar(&paperpileFolderMain, "main", "main.tex", "Main TeX file, relative to the paper directory")
 	paperpileFolderCmd.Flags().BoolVar(&paperpileFolderDryRun, "dry-run", false, "Show what would be filed without writing to Paperpile")
 	paperpileCmd.AddCommand(paperpileFolderCmd)
@@ -48,14 +46,13 @@ the bip library, so a paper must be imported from Paperpile first. The command
 only adds: it never removes a paper from the folder.
 
 Writing needs a Paperpile API key with write scope in
-$BIP_PAPERPILE_WRITE_API_KEY or ~/.config/bip/secrets.env; --dry-run can use
-the read key.`,
+$BIP_PAPERPILE_WRITE_API_KEY or ~/.config/bip/secrets.env.`,
 	Args: cobra.MaximumNArgs(1),
 	RunE: runPaperpileFolder,
 }
 
-// FolderResult reports what bip paperpile folder did or would do.
-type FolderResult struct {
+// folderResult reports what bip paperpile folder did or would do.
+type folderResult struct {
 	Folder             string   `json:"folder"`
 	Created            bool     `json:"created"`
 	Cited              int      `json:"cited"`
@@ -76,19 +73,13 @@ func runPaperpileFolder(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		exitWithError(ExitError, "%v", err)
 	}
-	name := paperpileFolderName
-	if name == "" {
-		name = strings.TrimSuffix(filepath.Base(dir), "-tex")
-	}
+	name := strings.TrimSuffix(filepath.Base(dir), "-tex")
 	paper, err := prov.ScanPaper(dir, paperpileFolderMain)
 	if err != nil {
 		exitWithError(ExitDataError, "reading the paper: %v", err)
 	}
 
 	key := config.GetPaperpileWriteAPIKey()
-	if key == "" && paperpileFolderDryRun {
-		key = config.GetPaperpileAPIKey()
-	}
 	if key == "" {
 		exitWithError(ExitConfigError, "no Paperpile write key: set BIP_PAPERPILE_WRITE_API_KEY in ~/.config/bip/secrets.env (see /bip-lit-import)")
 	}
@@ -139,9 +130,9 @@ func runPaperpileFolder(cmd *cobra.Command, args []string) error {
 
 // fileCitesInFolder adds each cited reference to the folder called name,
 // creating it unless dryRun. A reference keeps its other folders.
-func fileCitesInFolder(client *http.Client, baseURL, key, name string, cites []string, byID map[string]reference.Reference, dryRun bool) (FolderResult, error) {
-	res := FolderResult{Folder: name, Cited: len(cites), Added: []string{}, DryRun: dryRun}
-	folderID, err := findPaperpileFolder(client, baseURL, key, name)
+func fileCitesInFolder(client *http.Client, baseURL, key, name string, cites []string, byID map[string]reference.Reference, dryRun bool) (folderResult, error) {
+	res := folderResult{Folder: name, Cited: len(cites), Added: []string{}, DryRun: dryRun}
+	folderID, err := importer.FindPaperpileFolder(client, baseURL, key, name)
 	if err != nil {
 		return res, err
 	}
@@ -151,7 +142,7 @@ func fileCitesInFolder(client *http.Client, baseURL, key, name string, cites []s
 			if err := importer.CreatePaperpileFolder(client, baseURL, key, name); err != nil {
 				return res, err
 			}
-			if folderID, err = findPaperpileFolder(client, baseURL, key, name); err != nil {
+			if folderID, err = importer.FindPaperpileFolder(client, baseURL, key, name); err != nil {
 				return res, err
 			}
 			if folderID == "" {
@@ -177,6 +168,10 @@ func fileCitesInFolder(client *http.Client, baseURL, key, name string, cites []s
 		if err != nil {
 			return res, fmt.Errorf("%s: %w", citekey, err)
 		}
+		if pp.Folders == nil {
+			// The PATCH replaces the whole list, so a missing one would drop folders.
+			return res, fmt.Errorf("%s: Paperpile sent no folder list", citekey)
+		}
 		if pp.Trashed {
 			res.TrashedInPaperpile = append(res.TrashedInPaperpile, citekey)
 			continue
@@ -186,31 +181,11 @@ func fileCitesInFolder(client *http.Client, baseURL, key, name string, cites []s
 			continue
 		}
 		if !dryRun {
-			if err := importer.SetPaperpileReferenceFolders(client, baseURL, key, ref.Source.ID, append(pp.Folders, folderID)); err != nil {
+			if err := importer.SetPaperpileReferenceFolders(client, baseURL, key, ref.Source.ID, slices.Concat(pp.Folders, []string{folderID})); err != nil {
 				return res, fmt.Errorf("%s: %w", citekey, err)
 			}
 		}
 		res.Added = append(res.Added, citekey)
 	}
 	return res, nil
-}
-
-// findPaperpileFolder returns the ID of the folder called name, or "" if there
-// is none. Two folders with that name are an error, since either could be meant.
-func findPaperpileFolder(client *http.Client, baseURL, key, name string) (string, error) {
-	folders, err := importer.ListPaperpileFolders(client, baseURL, key)
-	if err != nil {
-		return "", err
-	}
-	id := ""
-	for _, f := range folders {
-		if f.Name != name {
-			continue
-		}
-		if id != "" {
-			return "", fmt.Errorf("two Paperpile folders are named %q: rename one in Paperpile", name)
-		}
-		id = f.ID
-	}
-	return id, nil
 }

@@ -1,33 +1,45 @@
 package importer
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 )
 
-// APIFolder is one Paperpile folder as GET /folders returns it.
-type APIFolder struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	Parent string `json:"parent"`
-}
-
 // APIReferenceFolders is the part of a single reference that folder filing
 // reads: its folder IDs and whether it is in the trash.
 type APIReferenceFolders struct {
-	ID      string   `json:"id"`
-	Citekey string   `json:"citekey"`
 	Folders []string `json:"folders"`
 	Trashed bool     `json:"trashed"`
 }
 
-// ListPaperpileFolders returns every folder in the personal library.
-func ListPaperpileFolders(client *http.Client, baseURL, key string) ([]APIFolder, error) {
+// FindPaperpileFolder returns the ID of the folder called name, or "" if there
+// is none. Two folders with that name are an error, since either could be meant.
+func FindPaperpileFolder(client *http.Client, baseURL, key, name string) (string, error) {
 	var resp struct {
-		Data []APIFolder `json:"data"`
+		Cursor string `json:"cursor"`
+		Data   []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"data"`
 	}
-	err := getPaperpileJSON(client, baseURL+"/folders", key, &resp)
-	return resp.Data, err
+	if err := getPaperpileJSON(client, baseURL+"/folders", key, &resp); err != nil {
+		return "", err
+	}
+	if resp.Cursor != "" {
+		return "", fmt.Errorf("paperpile API: the folder list has more than one page, which bip does not read")
+	}
+	id := ""
+	for _, f := range resp.Data {
+		if f.Name != name {
+			continue
+		}
+		if id != "" {
+			return "", fmt.Errorf("two Paperpile folders are named %q: rename one in Paperpile", name)
+		}
+		id = f.ID
+	}
+	return id, nil
 }
 
 // CreatePaperpileFolder creates a top-level folder.
