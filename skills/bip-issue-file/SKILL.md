@@ -14,7 +14,7 @@ Create or update a GitHub issue using a markdown file as the body.
 /bip-issue-file ISSUE-feature-name.md
 ```
 
-**CRITICAL: Use the `--body-file` flag to ensure the ENTIRE contents of the file become the issue body verbatim.**
+Pass the body with `--body-file`, so the whole file becomes the issue body verbatim.
 
 ## Workflow
 
@@ -69,9 +69,8 @@ gh issue create --title "<extracted title>" --body-file <file>
 gh issue create --title "<extracted title>" --body-file <file> --assignee <username>
 ```
 
-**IMPORTANT:**
-- NEVER use `--label` flags
-- NEVER ask the user for the title — extract it from the file or filename
+- Don't pass `--label`.
+- Take the title from the file or the filename; don't ask the user for it.
 - Use `--body-file` (or `-F`) flag exclusively for the body
 - Only add `--assignee` if explicitly mentioned in conversation context
 

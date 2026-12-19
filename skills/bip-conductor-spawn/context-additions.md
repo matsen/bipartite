@@ -63,7 +63,7 @@ Snippets `/bip-conductor-spawn` Step 4 appends under `IMPORTANT CONTEXT:` when t
 - Run zig build test before committing
 - Run make parity if touching shared alignment code
 - Check PRE-MERGE-CHECKLIST.md
-- NEVER trust a pre-existing zig-out/bin/phyz. Before you measure ANYTHING
+- Don't trust a pre-existing zig-out/bin/phyz. Before you measure anything
   with it, run this from the clone root; if it prints STALE or UNDETERMINED,
   rebuild first. A stale binary does not error -- it returns a confident
   wrong number under newer-looking provenance.
