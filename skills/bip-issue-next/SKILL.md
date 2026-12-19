@@ -87,7 +87,7 @@ Use the repo to fill in concrete details:
 Write `ISSUE-<slug>.md` in the current working directory.
 The slug should be a short kebab-case summary (e.g., `ISSUE-quartet-timing-instrumentation.md`).
 
-**The issue MUST follow matsengrp standards:**
+The issue follows matsengrp standards:
 
 - **Title** (H1): concise, imperative mood (e.g., "Add timing instrumentation for quartet NNI")
 - **🤖** robot emoji as the first character of the body (after the H1 title)

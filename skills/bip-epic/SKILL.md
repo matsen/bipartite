@@ -270,7 +270,7 @@ OWNER=$(printf '%s\n' "$LIVE" | grep -m1 '^Owner: ')
 grep -q '^Owner: ' ISSUE-EPIC-<N>.md || { echo "ABORT: the draft lost its Owner: line"; exit 1; }
 
 # Before pushing: check if someone else edited since our pull.
-# Both values MUST be non-empty: an unreadable timestamp compares "" to "" and passes.
+# Both values must be non-empty: an unreadable timestamp compares "" to "" and passes.
 CURRENT_AT=$(gh issue view <number> --json updatedAt -q .updatedAt)
 if [ -z "$PULLED_AT" ] || [ -z "$CURRENT_AT" ]; then
   echo "ABORT: could not read updatedAt (network? auth?) — cannot establish safety, not pushing"

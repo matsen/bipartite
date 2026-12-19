@@ -198,7 +198,7 @@ preserve_epic_state() {
 # entry means preservation ran EARLY, which is a /bip-pr-land timing question
 # and not a mirror fault -- report it rather than reconciling it.
 #
-# NEVER SHRINKS. If a live worklog is smaller than its mirror, the old copy is
+# The mirror never shrinks. If a live worklog is smaller than its mirror, the old copy is
 # kept as i<issue>-<clone>.worklog.SHRANK-<ts>.md and the event reported.
 # Mirroring is MORE exposed to truncation than .preserved/ is, precisely
 # because it overwrites every cycle rather than once. Both directions occurred
