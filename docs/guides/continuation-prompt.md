@@ -32,7 +32,7 @@ It is gitignored (`_ignore/` is; add `_ignore/` to `.gitignore` if a repo lacks 
 
 `/bip-tuckin` and `/bip-continue` pick the role the same way, and never from what the session has been discussing — an epic session talks about slots and spawns all day, so activity misclassifies it:
 
-1. **This session's own name** — the "This session is `X`" row of `ListAgents` — against two records: the `Session: X` line of an `_ignore/CONTINUE-epic-<N>.md` in the working directory, which `/bip-epic` writes at cold start, so this one file is state as well as handoff (role `epic`, EPIC `N`); and `$CLONE_ROOT/.conductor-session`, which the conductor rewrites every cycle (role `conductor`).
+1. **This session's own name** — the "This session is `X`" row of `ListAgents`; in agy, what `skills/lib/agy-msg --name` prints — against two records: the `Session: X` line of an `_ignore/CONTINUE-epic-<N>.md` in the working directory, which `/bip-epic` writes at cold start, so this one file is state as well as handoff (role `epic`, EPIC `N`); and `$CLONE_ROOT/.conductor-session`, which the conductor rewrites every cycle (role `conductor`).
    A session named `staff` is the role `staff`.
    A session that two records name holds two roles, which `docs/guides/roles.md` forbids: stop and ask.
 2. Else the **marker file** in the working directory: `.ms-config.json` → `ms`, but only when its `session` field is this session's name or is absent (a config `/bip-ms` hasn't stamped yet), since other sessions also run in manuscript trees; `.epic-status.json` → `spawn` (a worker slot).

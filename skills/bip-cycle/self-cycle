@@ -1,6 +1,6 @@
 #!/bin/bash
-# Reset the calling Claude session and resume it: type `/clear` into its own
-# tmux pane (or, for a `claude --bg` job, into a `claude attach` client in a
+# Reset the calling Claude or agy session and resume it: type `/clear` into its
+# own tmux pane (or, for a `claude --bg` job, into a `claude attach` client in a
 # hidden tmux session), wait for the fresh session, then type `/bip-continue`.
 #
 # Usage:  self-cycle            # from a Bash tool call, as the last act of a turn
@@ -14,12 +14,53 @@
 # pane read as the user's own turn, so nothing derived from session output may
 # ever be sent. Add a role to the allowlist only when one needs it.
 set -u
+lib=$(dirname "$(readlink -f "$0")")/../lib
+type_line() {
+	tmux send-keys -t "$pane" -l "$1" && sleep 1 && tmux send-keys -t "$pane" Enter
+}
+
+# agy, unlike Claude Code, runs a /clear typed mid-turn at once and leaves the
+# turn running in the background, so each line waits for an idle pane: agy in
+# the foreground and "? for shortcuts" as the footer, twice, 2 s apart.
+if [ "${1:-}" = --agy ]; then
+	pane=$2 resume=$3
+	agy_idle() {
+		local fg
+		fg=$(ps -o tpgid= -p "$(tmux display-message -p -t "$pane" '#{pane_pid}')" 2>/dev/null | tr -d ' ')
+		[ -n "$fg" ] && pgrep -g "$fg" -x agy >/dev/null &&
+			tmux capture-pane -p -t "$pane" | grep -v '^[[:space:]]*$' | tail -n 1 | grep -qF '? for shortcuts'
+	}
+	wait_idle() {
+		for _ in $(seq 1 600); do
+			sleep 2
+			agy_idle && sleep 2 && agy_idle && return 0
+		done
+		echo "self-cycle: $pane not idle after 40 min; stopped before typing $1" >&2
+		exit 1
+	}
+	wait_idle /clear
+	type_line /clear || { echo "self-cycle: could not type into $pane; nothing sent" >&2; exit 1; }
+	sleep 3
+	wait_idle "$resume"
+	type_line "$resume" || { echo "self-cycle: cleared $pane; could not type $resume" >&2; exit 1; }
+	echo "self-cycle: cleared $pane; sent $resume"
+	exit 0
+fi
 
 if [ "${1:-}" != --detached ]; then
 	resume=${1:-/bip-continue}
 	if ! [[ $resume =~ ^/bip-(continue|ingest)$ ]]; then
 		echo "self-cycle: resume command must be /bip-continue or /bip-ingest, got '$resume'" >&2
 		exit 1
+	fi
+	# agy kills setsid children of its commands, so the tmux server runs the waiter.
+	. "$lib/agy-name.sh"
+	if agy_pid >/dev/null; then
+		pane=$("$lib/own-pane") || { echo "self-cycle: not in tmux; run /clear then $resume yourself" >&2; exit 1; }
+		log=${TMPDIR:-/tmp}/self-cycle-${pane//%/}.log
+		tmux run-shell -b "$(printf '%q --agy %q %q >%q 2>&1' "$(readlink -f "$0")" "$pane" "$resume" "$log")"
+		echo "self-cycle: /clear typed once this turn ends; $resume follows (log: $log)"
+		exit 0
 	fi
 	# A `claude --bg` session runs under the Claude daemon, outside any pane,
 	# even when it inherited a TMUX_PANE; it gets typed into through a
@@ -30,7 +71,7 @@ if [ "${1:-}" != --detached ]; then
 			echo "self-cycle: unexpected CLAUDE_JOB_DIR '$CLAUDE_JOB_DIR'; run /clear then $resume yourself" >&2
 			exit 1
 		fi
-	elif pane=$("$(dirname "$(readlink -f "$0")")/../lib/own-pane"); then
+	elif pane=$("$lib/own-pane"); then
 		:
 	else
 		echo "self-cycle: not in tmux; run /clear then $resume yourself" >&2
@@ -63,9 +104,6 @@ fi
 # one may already hold a /clear record from an earlier reset, so it can't count.
 before=$(mktemp)
 find ~/.claude/projects -maxdepth 2 -name '*.jsonl' 2>/dev/null | sort >"$before"
-type_line() {
-	tmux send-keys -t "$pane" -l "$1" && sleep 1 && tmux send-keys -t "$pane" Enter
-}
 
 if ! type_line /clear; then
 	rm -f "$before"

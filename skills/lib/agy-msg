@@ -5,6 +5,7 @@
 #
 # Usage:  agy-msg [@]<to> <text...>
 #         agy-msg --name <name>     (in an agy session: name it)
+#         agy-msg --name            (in an agy session: print its name)
 #
 # An agy session is named by BIP_AGY_NAME=<name> at launch, or at any time by
 # `agy-msg --name <name>` (or a send with BIP_AGY_NAME=<name> on the command);
@@ -111,8 +112,14 @@ register() {
 }
 
 if [ "${1:-}" = --name ]; then
-	new=${2:?usage: agy-msg --name <name>}
 	self=$(agy_pid) || { echo "agy-msg --name: run it from inside an agy session" >&2; exit 2; }
+	if [ $# -eq 1 ]; then
+		cur=$(agy_name "$self")
+		[ -n "$cur" ] || { echo "agy-msg: this session has no name; give it one with agy-msg --name <name>" >&2; exit 1; }
+		echo "$cur"
+		exit 0
+	fi
+	new=$2
 	register "$self" "${new#@}" || exit 1
 	echo "agy-msg: this session is named ${new#@}; messages to @${new#@} reach it"
 	exit 0
