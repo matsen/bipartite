@@ -15,20 +15,21 @@
 # ever be sent. Add a role to the allowlist only when one needs it.
 set -u
 lib=$(dirname "$(readlink -f "$0")")/../lib
+. "$lib/agy-name.sh"
 type_line() {
 	tmux send-keys -t "$pane" -l "$1" && sleep 1 && tmux send-keys -t "$pane" Enter
 }
 
 # agy, unlike Claude Code, runs a /clear typed mid-turn at once and leaves the
 # turn running in the background, so each line waits for an idle pane: agy in
-# the foreground and "? for shortcuts" as the footer, twice, 2 s apart.
+# the foreground and an idle footer, twice, 2 s apart.
 if [ "${1:-}" = --agy ]; then
 	pane=$2 resume=$3
 	agy_idle() {
-		local fg
-		fg=$(ps -o tpgid= -p "$(tmux display-message -p -t "$pane" '#{pane_pid}')" 2>/dev/null | tr -d ' ')
-		[ -n "$fg" ] && pgrep -g "$fg" -x agy >/dev/null &&
-			tmux capture-pane -p -t "$pane" | grep -v '^[[:space:]]*$' | tail -n 1 | grep -qF '? for shortcuts'
+		local root fg
+		root=$(tmux display-message -p -t "$pane" '#{pane_pid}' 2>/dev/null) || return 1
+		fg=$(ps -o tpgid= -p "$root" 2>/dev/null | tr -d ' ')
+		[ -n "$fg" ] && pgrep -g "$fg" -x agy >/dev/null && agy_footer_idle "$pane"
 	}
 	wait_idle() {
 		for _ in $(seq 1 600); do
@@ -54,11 +55,11 @@ if [ "${1:-}" != --detached ]; then
 		exit 1
 	fi
 	# agy kills setsid children of its commands, so the tmux server runs the waiter.
-	. "$lib/agy-name.sh"
 	if agy_pid >/dev/null; then
 		pane=$("$lib/own-pane") || { echo "self-cycle: not in tmux; run /clear then $resume yourself" >&2; exit 1; }
 		log=${TMPDIR:-/tmp}/self-cycle-${pane//%/}.log
-		tmux run-shell -b "$(printf '%q --agy %q %q >%q 2>&1' "$(readlink -f "$0")" "$pane" "$resume" "$log")"
+		tmux run-shell -b "$(printf '%q --agy %q %q >%q 2>&1' "$(readlink -f "$0")" "$pane" "$resume" "$log")" ||
+			{ echo "self-cycle: tmux run-shell failed; run /clear then $resume yourself" >&2; exit 1; }
 		echo "self-cycle: /clear typed once this turn ends; $resume follows (log: $log)"
 		exit 0
 	fi
