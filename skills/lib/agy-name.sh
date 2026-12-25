@@ -29,3 +29,10 @@ agy_name() {
 	[ -n "$n" ] || n=$(cat "$(agy_name_file "$1")" 2>/dev/null)
 	printf '%s' "$n"
 }
+
+# agy_footer_idle <pane>: agy's footer, the last line that is not blank, reads
+# "? for shortcuts" when idle and "esc to cancel" in a turn. It is read alone,
+# since the same text may be on screen in a turn.
+agy_footer_idle() {
+	tmux capture-pane -p -t "$1" | grep -v '^[[:space:]]*$' | tail -n 1 | grep -qF '? for shortcuts'
+}

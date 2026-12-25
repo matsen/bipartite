@@ -5,6 +5,7 @@
 #
 # Usage:  agy-msg [@]<to> <text...>
 #         agy-msg --name <name>     (in an agy session: name it)
+#         agy-msg --name            (in an agy session: print its name)
 #
 # An agy session is named by BIP_AGY_NAME=<name> at launch, or at any time by
 # `agy-msg --name <name>` (or a send with BIP_AGY_NAME=<name> on the command);
@@ -18,9 +19,7 @@ sessions=${BIP_CLAUDE_SESSIONS:-$HOME/.claude/sessions}
 . "$(dirname "$(readlink -f "$0")")/agy-name.sh"
 
 # Type only into a pane whose foreground program is the recipient's (the same
-# check as reset-session), and only when it is idle. agy's footer, the last line
-# that is not blank, reads "? for shortcuts" then and "esc to cancel" in a turn;
-# it is read alone, since the same text may be on screen in a turn. A Claude
+# check as reset-session), and only when it is idle (agy_footer_idle). A Claude
 # session's registry entry says "idle", or "shell" (at the prompt with a
 # background shell open), and its pane must show no permission
 # prompt, whose Enter would pick "1. Yes".
@@ -30,7 +29,7 @@ idle() {
 	fg=$(ps -o tpgid= -p "$root" 2>/dev/null | tr -d ' ')
 	[ -n "$fg" ] && pgrep -g "$fg" -x "$kind" >/dev/null || return 1
 	if [ "$kind" = agy ]; then
-		tmux capture-pane -p -t "$pane" | grep -v '^[[:space:]]*$' | tail -n 1 | grep -qF '? for shortcuts'
+		agy_footer_idle "$pane"
 	else
 		case "$(jq -r .status "$sessions/$pid.json" 2>/dev/null)" in idle | shell) ;; *) return 1 ;; esac &&
 			! tmux capture-pane -p -t "$pane" | grep -qE 'Do you want to proceed|❯ 1\.'
@@ -111,8 +110,14 @@ register() {
 }
 
 if [ "${1:-}" = --name ]; then
-	new=${2:?usage: agy-msg --name <name>}
 	self=$(agy_pid) || { echo "agy-msg --name: run it from inside an agy session" >&2; exit 2; }
+	if [ $# -eq 1 ]; then
+		cur=$(agy_name "$self")
+		[ -n "$cur" ] || { echo "agy-msg: this session has no name; give it one with agy-msg --name <name>" >&2; exit 1; }
+		echo "$cur"
+		exit 0
+	fi
+	new=$2
 	register "$self" "${new#@}" || exit 1
 	echo "agy-msg: this session is named ${new#@}; messages to @${new#@} reach it"
 	exit 0
