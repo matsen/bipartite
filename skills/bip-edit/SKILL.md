@@ -17,7 +17,7 @@ allowed-tools: Agent, AskUserQuestion, Bash, Read, Edit, Write, Skill, SendMessa
 ## Style source
 
 Style comes from the repo, not from this skill.
-Read the repo's `CLAUDE.md`, `AGENTS.md`, and `.claude/rules/`, and every style guide or agent they name (for a TeX paper, usually `scientific-tex-editor`).
+Read the repo's `CLAUDE.md`, `AGENTS.md`, and `.claude/rules/`, and every style guide or agent they name (usually `scientific-writing-editor`).
 Where they and this skill disagree, the repo wins.
 If they name no style source, say so once and apply only the checks below.
 
@@ -101,7 +101,7 @@ Ask for flow, ambiguous referents, overclaims, undefined terms, and claim/argume
 Use a new agent for each cold read; one that has seen an earlier version is not cold.
 Continuing the same agent with `SendMessage` is fine for a "did this fix it?" check.
 
-**Specialists** (`scientific-tex-editor`, `topic-sentence-stickler`, `tex-grammar-checker`, `tex-verb-tense-checker`): fan out in parallel on a whole section once its structure is settled.
+**Specialists** (`scientific-writing-editor`, `unclear-reference-checker`, `topic-sentence-stickler`, `tex-grammar-checker`, `tex-verb-tense-checker`): fan out in parallel on a whole section once its structure is settled.
 Triage their output and show the author only what survives; never apply it wholesale.
 Their fact checks are valuable, but their style suggestions overreach on refined text.
 

@@ -207,7 +207,7 @@ Tell the user which notebook opened and which EPIC/issue produced it; once its t
 1. Read the relevant EPIC findings, PR descriptions, and results.
 2. Read the manuscript around the target spot, per "Reading the manuscript" in Step 0.
 3. Write it: prose in Methods and Results, outline points in the Introduction and Discussion.
-4. Run the `@scientific-tex-editor` agent on new prose, and read its diff, deleted lines included, before committing.
+4. Run the `@scientific-writing-editor` agent on new prose, and read its diff, deleted lines included, before committing.
 5. Commit, and tell the user what changed with the diff.
 
 An outline point is one full-sentence claim, followed by the `\cite` keys that support it and the `\ref` to the results it rests on, if any.
@@ -217,7 +217,7 @@ Prose you write into the paper, drafted or edited, follows these rules from the 
 - Lead every paragraph with its claim sentence; support follows.
 - No This/That/Such or "The consequence" as a sentence-opening subject.
 - Split any sentence past ~40 words or with two clauses joined by comma plus and/so/since/while/where.
-- Em-dashes: per `@scientific-tex-editor`'s rule.
+- Em-dashes: per `@scientific-writing-editor`'s rule.
 - No clefts ("it is X that", "what P cannot tell us is") and no "there is/are ... that".
 - Avoid inert main verbs (is, has, offers, provides, represents, constitutes).
 - Replace vague verbs (emits, captures, encodes, leverages) with the precise relation (estimates, predicts, assigns, defines).

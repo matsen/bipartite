@@ -107,6 +107,7 @@ Fetch the PR body and evaluate whether it reads as a **clean summary** or as **h
 - Is concise but informative
 
 **Also apply `PROSE-DISCIPLINE.md`** (bipartite repo root) to the body, and **`EVIDENCE-DISCIPLINE.md`** to every number in it.
+Save the body to a file and launch the `unclear-reference-checker` agent on it, with only the file path.
 Flag violations and offer to rewrite.
 
 **A clean, squashed body can still fail to say what the PR does** — well-written prose that names defects and never states the change.

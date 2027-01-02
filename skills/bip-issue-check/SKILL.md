@@ -45,6 +45,8 @@ A plainer design that answers the same question is **HIGH**.
 - **Stale draft.** If the file predates this session, find the commit or binary and the exact command and flags behind each quoted measurement — numbers from different flags are different code paths — and run `git diff <commit> HEAD -- <source files>` (not a `log` range: a binary's build commit need not be an ancestor of HEAD); if anything there could move the number, re-measure rather than re-pin. A gate on byte-identity of gitignored output is not a gate. **HIGH.**
 - **Content in flight.** When the draft quotes a file an open PR is changing, name the PR and the obligation instead of the content. Find those PRs with `gh pr list --state open --limit 200 --json number,files -q '.[] | select(any(.files[]; .path == "<path>")) | .number'` — `--search "<path>"` matches PR text, not changed files, and the default page of 30 truncates silently. An empty result counts only once `gh pr list --state all --limit 5 --json number` on the same repo returns PRs; report that you ran it. **MEDIUM.**
 
+In parallel with the review subagent, launch the `unclear-reference-checker` agent on the issue file, with only the file path; its **Must fix** findings are **MEDIUM**.
+
 Apply `PROSE-DISCIPLINE.md` and `EVIDENCE-DISCIPLINE.md` (bipartite repo root); violations are **MEDIUM**, **HIGH** when they obscure the deliverable.
 
 ## Step 3: Fix gaps

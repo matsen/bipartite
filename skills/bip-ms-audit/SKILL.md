@@ -7,7 +7,7 @@ allowed-tools: Agent, Bash, Read, Glob, Grep, Edit, Write
 # /bip-ms-audit
 
 Find places where the paper claims one thing and the code does another: tensor dimensions, formulas, complexity claims, parameter values against config files.
-Not a proofreader (`@scientific-tex-editor`), a diff reviewer (`@clean-code-reviewer`), or a PR check (`/bip-pr-review`).
+Not a proofreader (`@scientific-writing-editor`), a diff reviewer (`@clean-code-reviewer`), or a PR check (`/bip-pr-review`).
 
 Run from a TeX repository with `.ms-config.json` (see `/bip-ms`).
 The output is a report: change the paper or code, or file an issue, only when the user says to.
