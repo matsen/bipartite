@@ -62,7 +62,7 @@ Earlier commits may set up things a later commit has to fix (a theorem labeled b
    State the special form the results use and move the general form to a remark.
    This changes the paper's framing, so it needs the author's decision.
 
-Spot clefts and inert main clauses in the text you add ("it is X that", "the claim to prove is", "holds because"); `@scientific-tex-editor` on only the new text catches them.
+Spot clefts and inert main clauses in the text you add ("it is X that", "the claim to prove is", "holds because"); `@scientific-writing-editor` on only the new text catches them.
 Do not run it on the whole paper.
 
 ## Step 2: Do each commit, with an independent check

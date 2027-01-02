@@ -44,11 +44,12 @@ Ask if ambiguous; state what you picked.
 
 Dispatch all eight scans in one message, following `SUBAGENT-SCAN.md` (bipartite repo root). Re-dispatch any scan whose output is empty or under 50 words.
 
-#### Scan 1 — Writing review (`scientific-tex-editor`)
+#### Scan 1 — Writing review (`scientific-writing-editor`)
 
 Pass the manuscript path(s), any `--since <ref>`, and project style rules from the project's `AGENTS.md` or `CLAUDE.md`.
 Cap at ~400 words. Real problems only (factual or logical inconsistencies, broken sentences, undefined terms, awkward phrasings from recent edits); no stylistic reshaping or reorganization.
 Group as Must-fix / Should-fix / Optional.
+Alongside it, launch `unclear-reference-checker` with only the manuscript path, and carry its **Must fix** list into the punch list.
 
 #### Scan 2 — Citation graph audit (`Explore`)
 
